@@ -1,22 +1,31 @@
-// Loads the package and decides whether PMU-backed tests run here.
+// Loads the package and decides whether PMU-backed tests run here, by trying to open a counter.
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 
 export const counterApi = require("../../index.js");
 
-const capability = counterApi.checkCapability();
-const pmuSkipped = process.env.IC_SKIP_PMU === "1";
+const openFailure = findOpenFailure();
 
-if (process.env.IC_REQUIRE_PMU === "1" && !capability.available) {
-  throw new Error(`IC_REQUIRE_PMU=1 but counting is unavailable: ${JSON.stringify(capability)}`);
+if (process.env.IC_REQUIRE_PMU === "1" && openFailure) {
+  throw new Error(`IC_REQUIRE_PMU=1 but a counter won't open: ${openFailure}`);
 }
 
-/** `test()` options that skip when no PMU is usable. */
+/** `test()` options that skip when no counter can be opened here. */
 export const needsPmu = {
-  skip: pmuSkipped
-    ? "IC_SKIP_PMU=1"
-    : capability.available
-      ? false
-      : `no PMU: ${capability.reason}`,
+  skip:
+    process.env.IC_SKIP_PMU === "1"
+      ? "IC_SKIP_PMU=1"
+      : openFailure
+        ? `no counter: ${openFailure}`
+        : false,
 };
+
+function findOpenFailure() {
+  try {
+    counterApi.openCounter({ scope: "thread" }).close();
+    return undefined;
+  } catch (error) {
+    return error.message;
+  }
+}

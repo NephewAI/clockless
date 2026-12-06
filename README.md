@@ -6,22 +6,22 @@ Instruction counts for the same work and binaries are nearly identical across ma
 unlike wall or CPU time.
 
 Prebuilt binaries ship as optional dependencies, so installing never compiles anything.
-On macOS, Windows and other platforms the package installs cleanly and
-`checkCapability()` reports `not-linux`.
+On macOS, Windows and other platforms the package installs cleanly, and `openCounter` throws
+`CounterOpenError` with code `not-linux`.
 
 ## Usage
 
 ```js
-const { checkCapability, openCounter } = require("instruction-counter");
+const { openCounter, CounterOpenError } = require("instruction-counter");
 
-const capability = checkCapability();
-if (!capability.available) {
-  console.log(`no instruction counts: ${capability.reason} (${capability.detail})`);
-} else {
+try {
   using counter = openCounter({ scope: "thread" });
   counter.start();
   doWork();
   const { instructions } = counter.stop();
+} catch (error) {
+  if (!(error instanceof CounterOpenError)) throw error;
+  console.log(`no instruction counts here: ${error.message}`);
 }
 ```
 
@@ -55,22 +55,21 @@ is incomplete), `read()` and `stop()` throw `MultiplexedReadError`. Pass
 Each counter uses one hardware counter per thread (two on Intel hybrid CPUs, one per core
 type). A thread with more open counters than the PMU has (often 4–6) gets multiplexed.
 
-### Capability check
+### When counting isn't possible
 
-`checkCapability()` opens a counter, counts a fixed loop, and caches the result.
+`openCounter` throws `CounterOpenError`. Its `code` says where it failed, and its message
+says why, with the OS error for kernel failures (`errno` holds the name, e.g. `EACCES`):
 
-| `reason`        | Meaning                                                                    |
-| :-------------- | :------------------------------------------------------------------------- |
-| `not-linux`     | Not Linux. Use wall clock instead.                                         |
-| `addon-missing` | No prebuilt binary for this platform, or it failed to load (see `detail`). |
-| `no-pmu`        | No usable hardware PMU, e.g. a VM or container without a virtual PMU.      |
-| `paranoid`      | `kernel.perf_event_paranoid` is above 2.                                   |
-| `seccomp`       | A seccomp filter blocks `perf_event_open` (Docker's default profile does). |
-| `permission`    | Denied for another reason (LSM, capabilities).                             |
-| `multiplexed`   | The probe counter was multiplexed: something else holds the PMU.           |
+| `code`          | Where it failed                                                        |
+| :-------------- | :--------------------------------------------------------------------- |
+| `not-linux`     | Not Linux; fall back to wall clock.                                    |
+| `addon-missing` | No prebuilt binary for this platform, or it failed to load.            |
+| `open-failed`   | `perf_event_open` or listing a process's threads failed in the kernel. |
 
-`openCounter` throws `CounterOpenError` with the same reasons, plus `no-such-process` for a
-pid that is gone.
+Common kernel errors: `EACCES`/`EPERM` when `kernel.perf_event_paranoid` is above 2, a seccomp
+filter blocks the call (Docker's default profile does), or the pid belongs to another user;
+`ENOENT` when the machine (often a VM or container) has no hardware PMU; `ESRCH` when the pid
+is gone.
 
 ## How it counts
 

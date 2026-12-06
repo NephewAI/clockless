@@ -1,6 +1,5 @@
 //! Tests that need a working PMU, so they're ignored unless run with `--include-ignored`.
 
-mod capability_probe;
 mod process_counting;
 mod workload_determinism;
 

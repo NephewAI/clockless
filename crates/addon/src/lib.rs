@@ -3,11 +3,9 @@
 //!
 //! - `native_instruction_counter`: the counter class JavaScript holds, and its readings.
 //! - `js_counter_scope`: what JavaScript asks to count.
-//! - `js_capability_report`: whether counting works here.
 //! - `coded_error`: how errors cross into JavaScript.
 
 pub mod coded_error;
-pub mod js_capability_report;
 pub mod js_counter_scope;
 pub mod native_instruction_counter;
 

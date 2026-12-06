@@ -1,3 +1,22 @@
+/**
+ * Opens a counter. Throws `CounterOpenError` if counting isn't possible here, with the OS's
+ * reason in its message. Thread counters must be used from the thread that opened them.
+ */
+export function openCounter(scope: CounterScope, options?: CounterOptions): InstructionCounter;
+
+export class InstructionCounter {
+  private constructor();
+  /** Takes the baseline. Counting itself runs from open. */
+  start(): void;
+  /** Instructions since `start()`; after `stop()`, the frozen final reading. */
+  read(): CounterReading;
+  /** Freezes and returns the reading since `start()`. */
+  stop(): CounterReading;
+  /** Closes the perf fds. */
+  close(): void;
+  [Symbol.dispose](): void;
+}
+
 /** What to count. `children` (default true) also follows processes forked after opening. */
 export type CounterScope =
   | { scope: "thread" }
@@ -18,50 +37,10 @@ export interface CounterReading {
   multiplexed: boolean;
 }
 
-export type UnavailableReason =
-  | "not-linux"
-  | "addon-missing"
-  | "no-pmu"
-  | "paranoid"
-  | "seccomp"
-  | "multiplexed"
-  | "permission"
-  | "resource-limit"
-  | "unknown";
-
-export type OpenFailureReason = UnavailableReason | "no-such-process";
-
-export type CapabilityReport =
-  | { available: true; hybrid: boolean; paranoid: number }
-  | {
-      available: false;
-      reason: UnavailableReason;
-      detail: string;
-      paranoid?: number;
-      errno?: string;
-    };
-
-/** Probes once (cached) whether this thread can count its own user-space instructions. */
-export function checkCapability(): CapabilityReport;
-
-/** Opens a counter. Thread counters must be used from the thread that opened them. */
-export function openCounter(scope: CounterScope, options?: CounterOptions): InstructionCounter;
-
-export class InstructionCounter {
-  private constructor();
-  /** Takes the baseline. Counting itself runs from open. */
-  start(): void;
-  /** Instructions since `start()`; after `stop()`, the frozen final reading. */
-  read(): CounterReading;
-  /** Freezes and returns the reading since `start()`. */
-  stop(): CounterReading;
-  /** Closes the perf fds. */
-  close(): void;
-  [Symbol.dispose](): void;
-}
-
+/** Counting isn't possible: `code` says where it failed, the message says why. */
 export class CounterOpenError extends Error {
-  readonly reason: OpenFailureReason;
+  readonly code: "not-linux" | "addon-missing" | "open-failed";
+  /** The OS error, e.g. `EACCES`, when `perf_event_open` failed. */
   readonly errno?: string;
 }
 
@@ -69,8 +48,12 @@ export class MultiplexedReadError extends Error {
   readonly reading: CounterReading;
 }
 
-export class WrongThreadError extends Error {}
-
 export class CounterUsageError extends Error {
-  readonly code: "invalid-scope" | "not-started" | "closed" | "read-failed" | "precision" | string;
+  readonly code:
+    | "invalid-scope"
+    | "not-started"
+    | "closed"
+    | "wrong-thread"
+    | "read-failed"
+    | "precision";
 }

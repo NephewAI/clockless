@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # Tries to open a thread counter and prints the outcome, including the OS error if it fails.
+  TRY_OPEN_COUNTER: >-
+    try { require(process.env.IC_PACKAGE ?? "./index.js").openCounter({ scope: "thread" }).close();
+    console.log(JSON.stringify({ opened: true })) } catch (error) {
+    console.log(JSON.stringify({ opened: false, code: error.code, errno: error.errno, message: error.message })) }
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -32,7 +39,7 @@ jobs:
           npm init -y > /dev/null
           npm install --ignore-scripts --omit=optional --no-audit --no-fund \
             ../packs/instruction-counter-0.1.0.tgz ../packs/instruction-counter-linux-x64-gnu-0.1.0.tgz
-          node -e 'console.log(require("instruction-counter").checkCapability())'
+          IC_PACKAGE=instruction-counter node -e "$TRY_OPEN_COUNTER"
       - uses: actions/upload-artifact@v7
         with:
           name: npm-dist
@@ -56,32 +63,32 @@ jobs:
         run: |
           echo "IC_ADDON_PATH=$(nix build --no-link --print-out-paths .#addon-x64)/instruction-counter.linux-x64-gnu.node" >> "$GITHUB_ENV"
           echo "NODE_BIN=$(nix build --no-link --print-out-paths nixpkgs#nodejs_24)/bin/node" >> "$GITHUB_ENV"
-      - name: Probe as the runner user
+      - name: Try counting as the runner user
         id: probe
         run: |
-          report=$("$NODE_BIN" -e 'console.log(JSON.stringify(require("./index.js").checkCapability()))')
-          echo "$report"
-          echo "available=$(jq -r .available <<< "$report")" >> "$GITHUB_OUTPUT"
-      - name: Probe as root
-        run: sudo env IC_ADDON_PATH="$IC_ADDON_PATH" "$NODE_BIN" -e 'console.log(require("./index.js").checkCapability())'
+          outcome=$("$NODE_BIN" -e "$TRY_OPEN_COUNTER")
+          echo "$outcome"
+          echo "opened=$(jq -r .opened <<< "$outcome")" >> "$GITHUB_OUTPUT"
+      - name: Try counting as root
+        run: sudo env IC_ADDON_PATH="$IC_ADDON_PATH" "$NODE_BIN" -e "$TRY_OPEN_COUNTER"
       - name: Run the PMU suite when this runner can count
-        if: steps.probe.outputs.available == 'true'
+        if: steps.probe.outputs.opened == 'true'
         run: nix run .#test-pmu
-      - name: Report "paranoid" at perf_event_paranoid 3
+      - name: Fail with a permission error at perf_event_paranoid 3
         run: |
           before=$(cat /proc/sys/kernel/perf_event_paranoid)
           sudo sysctl -w kernel.perf_event_paranoid=3
-          report=$("$NODE_BIN" -e 'console.log(JSON.stringify(require("./index.js").checkCapability()))')
+          outcome=$("$NODE_BIN" -e "$TRY_OPEN_COUNTER")
           sudo sysctl -w kernel.perf_event_paranoid="$before"
-          echo "$report"
-          test "$(jq -r .reason <<< "$report")" = paranoid
-      - name: Report "seccomp" under Docker's default profile
+          echo "$outcome"
+          jq -e '.opened == false and (.errno == "EACCES" or .errno == "EPERM")' <<< "$outcome"
+      - name: Fail with EPERM under Docker's default seccomp profile
         run: |
-          report=$(docker run --rm -v "$PWD:/src:ro" -v /nix/store:/nix/store:ro \
+          outcome=$(docker run --rm -v "$PWD:/src:ro" -v /nix/store:/nix/store:ro \
             -e IC_ADDON_PATH="$IC_ADDON_PATH" -w /src node:24-bookworm-slim \
-            node -e 'console.log(JSON.stringify(require("./index.js").checkCapability()))')
-          echo "$report"
-          test "$(jq -r .reason <<< "$report")" = seccomp
+            node -e "$TRY_OPEN_COUNTER")
+          echo "$outcome"
+          jq -e '.opened == false and .errno == "EPERM"' <<< "$outcome"
 
   test-starsling:
     runs-on: starsling-ubuntu-26.04-2
@@ -105,14 +112,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Install without a binary and report not-linux
+      - name: Install without a binary and fail to open with not-linux
         run: |
           mkdir consumer && cd consumer
           npm init -y > /dev/null
           npm pack ../npm-dist/instruction-counter
           npm install --ignore-scripts --omit=optional --no-audit --no-fund ./instruction-counter-0.1.0.tgz
-          node -e '
-            const report = require("instruction-counter").checkCapability()
-            console.log(report)
-            if (report.reason !== "not-linux") process.exit(1)
-          '
+          outcome=$(IC_PACKAGE=instruction-counter node -e "$TRY_OPEN_COUNTER")
+          echo "$outcome"
+          [ "$(node -p "JSON.parse(process.argv[1]).code" "$outcome")" = not-linux ]

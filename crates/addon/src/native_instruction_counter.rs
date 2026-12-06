@@ -6,7 +6,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::{
-    coded_error::{build_coded_error, convert_counter_error, convert_open_error},
+    coded_error::{build_coded_error, convert_counter_error},
     install_log_subscriber,
     js_counter_scope::JsCounterScope,
 };
@@ -25,8 +25,7 @@ pub struct NativeInstructionCounter {
 pub fn open_native_counter(scope: JsCounterScope) -> Result<NativeInstructionCounter> {
     install_log_subscriber();
     let target = scope.parse_target()?;
-    let counter =
-        InstructionCounter::new(target).map_err(|error| convert_open_error(&error, target))?;
+    let counter = InstructionCounter::new(target).map_err(convert_counter_error)?;
 
     Ok(NativeInstructionCounter {
         counter: Some(counter),

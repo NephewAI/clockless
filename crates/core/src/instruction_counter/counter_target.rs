@@ -17,15 +17,3 @@ pub enum CounterTarget {
         inherit: InheritMode,
     },
 }
-
-impl CounterTarget {
-    /// # Is Foreign
-    ///
-    /// Whether the target is a process other than this one.
-    pub fn is_foreign(&self) -> bool {
-        match self {
-            Self::CurrentThread => false,
-            Self::Process { process, .. } => *process != TaskId::read_current_process(),
-        }
-    }
-}

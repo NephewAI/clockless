@@ -12,19 +12,14 @@
 //!
 //! - `instruction_counter`: opening counters, start, read and stop, and the readings.
 //! - `perf_event`: the kernel interface: one counter fd, its attributes, and the CPU's PMUs.
-//! - `capability_report`: whether counting works here, and why not.
 //! - `counter_error`: the crate's error type.
 
 #![warn(missing_docs)]
 
-pub mod capability_report;
 pub mod counter_error;
 pub mod instruction_counter;
 pub mod perf_event;
 
-pub use capability_report::{
-    CapabilityReport, probe_context::ProbeContext, unavailable_reason::UnavailableReason,
-};
 pub use counter_error::{CounterError, CounterResult, describe_errno};
 pub use instruction_counter::{
     InstructionCounter,

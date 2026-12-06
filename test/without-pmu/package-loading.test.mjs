@@ -6,17 +6,6 @@ import { counterApi } from "../support/pmu-gate.mjs";
 
 const require = createRequire(import.meta.url);
 const indexPath = require.resolve("../../index.js");
-const REASONS = new Set([
-  "not-linux",
-  "addon-missing",
-  "no-pmu",
-  "paranoid",
-  "seccomp",
-  "multiplexed",
-  "permission",
-  "resource-limit",
-  "unknown",
-]);
 
 /** Runs `body` with a fresh copy of index.js while `process[key]` is overridden. */
 function runWithProcessOverride(key, value, body) {
@@ -31,42 +20,24 @@ function runWithProcessOverride(key, value, body) {
   }
 }
 
-test("reports a well-formed capability", () => {
-  const report = counterApi.checkCapability();
-  assert.equal(typeof report.available, "boolean");
-  if (report.available) {
-    assert.equal(typeof report.hybrid, "boolean");
-    assert.equal(typeof report.paranoid, "number");
-  } else {
-    assert.ok(REASONS.has(report.reason), report.reason);
-    assert.equal(typeof report.detail, "string");
-    assert.ok(report.detail.length > 0);
-  }
-});
-
-test("caches the capability report", () => {
-  assert.equal(counterApi.checkCapability(), counterApi.checkCapability());
-});
-
-test("reports not-linux without loading the addon", () => {
+test("loads without the addon on other platforms and fails to open with not-linux", () => {
   runWithProcessOverride("platform", "darwin", (api) => {
-    assert.deepEqual(api.checkCapability(), {
-      available: false,
-      reason: "not-linux",
-      detail: "platform is darwin",
-    });
     assert.throws(
       () => api.openCounter({ scope: "thread" }),
-      (error) => error instanceof api.CounterOpenError && error.reason === "not-linux",
+      (error) =>
+        error instanceof api.CounterOpenError &&
+        error.code === "not-linux" &&
+        error.message === "platform is darwin",
     );
   });
 });
 
-test("reports addon-missing for unsupported architectures", () => {
+test("fails to open with addon-missing on unsupported architectures", () => {
   runWithProcessOverride("arch", "ia32", (api) => {
-    const report = api.checkCapability();
-    assert.equal(report.available, false);
-    assert.equal(report.reason, "addon-missing");
+    assert.throws(
+      () => api.openCounter({ scope: "thread" }),
+      (error) => error instanceof api.CounterOpenError && error.code === "addon-missing",
+    );
   });
 });
 
