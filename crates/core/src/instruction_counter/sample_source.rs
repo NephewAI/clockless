@@ -3,7 +3,7 @@
 
 use crate::{
     CorePmuSet, CounterResult, CounterTarget, InheritMode, RawSample, TaskId, ThreadCounters,
-    list_proc_threads, open_every_thread,
+    open_every_thread,
 };
 
 /// # Sample Source
@@ -36,7 +36,7 @@ impl OpenedCounters {
                 InheritMode::Disabled,
             )?],
             CounterTarget::Process { process, inherit } => {
-                open_every_thread(process, list_proc_threads, |thread| {
+                open_every_thread(process, TaskId::list_threads, |thread| {
                     ThreadCounters::open(thread, pmus, inherit)
                 })?
             }

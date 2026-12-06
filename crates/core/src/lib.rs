@@ -26,7 +26,7 @@ pub use instruction_counter::{
     counter_samples::{MAX_SAFE_NUMBER, RawSample, SummedSample, convert_to_safe_number},
     counter_state::{CounterPhase, CounterState},
     counter_target::CounterTarget,
-    process_threads::{MAX_OPEN_ATTEMPTS, list_proc_threads, open_every_thread},
+    process_threads::{MAX_OPEN_ATTEMPTS, open_every_thread},
     sample_source::{OpenedCounters, SampleSource},
 };
 pub use perf_event::{

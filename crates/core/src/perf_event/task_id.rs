@@ -1,6 +1,6 @@
-//! This module holds `TaskId`, a Linux thread or process id.
+//! This module holds `TaskId`, a Linux thread or process id, and listing a process's threads.
 
-use std::fmt;
+use std::{fmt, fs, io};
 
 /// # Task Id
 ///
@@ -24,6 +24,23 @@ impl TaskId {
     /// This process's id.
     pub fn read_current_process() -> Self {
         Self(unsafe { libc::getpid() })
+    }
+
+    /// # List Threads
+    ///
+    /// The ids of every thread of this process, from `/proc/<pid>/task`.
+    pub fn list_threads(self) -> io::Result<Vec<TaskId>> {
+        let mut threads = Vec::new();
+        for entry in fs::read_dir(format!("/proc/{self}/task"))? {
+            if let Some(tid) = entry?
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse().ok())
+            {
+                threads.push(TaskId(tid));
+            }
+        }
+        Ok(threads)
     }
 }
 

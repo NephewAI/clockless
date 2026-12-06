@@ -8,9 +8,7 @@ use std::{
 };
 
 use eyre::Result;
-use instruction_counter_core::{
-    CounterError, CounterResult, TaskId, list_proc_threads, open_every_thread,
-};
+use instruction_counter_core::{CounterError, CounterResult, TaskId, open_every_thread};
 use proptest::{collection::vec, prelude::*, property_test};
 
 /// # Process Mutation
@@ -199,7 +197,7 @@ fn reports_a_missing_process() {
 
 #[test]
 fn lists_this_process_and_its_thread() -> Result<()> {
-    let threads = list_proc_threads(TaskId::read_current_process())?;
+    let threads = TaskId::read_current_process().list_threads()?;
     assert!(threads.contains(&TaskId::read_current_thread()));
     Ok(())
 }
