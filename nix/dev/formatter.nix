@@ -5,6 +5,7 @@
   perSystem = {
     treefmt = {
       projectRootFile = "flake.nix";
+      settings.global.excludes = [ "Cargo.nix" ];
 
       programs = {
         biome = {

@@ -108,6 +108,7 @@ nix flake check        # format, clippy, Rust unit + property tests, linkage, No
 nix run .#test-pmu     # every test, including those that need a PMU, on this machine
 nix build              # the npm packages, in result/
 nix fmt
+crate2nix generate     # after changing Cargo.toml or Cargo.lock; Cargo.nix is checked in
 ```
 
 ## License

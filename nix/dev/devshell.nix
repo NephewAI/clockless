@@ -11,6 +11,7 @@
         packages = [
           rustToolchain
           inputs'.fenix.packages.stable.rust-analyzer
+          inputs'.crate2nix.packages.default
         ]
         ++ (with pkgs; [
           binutils

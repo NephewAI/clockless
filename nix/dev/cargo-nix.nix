@@ -1,24 +1,7 @@
-{ config, inputs, ... }:
-let
-  inherit (config) cargoWorkspace;
-in
 {
   perSystem =
-    {
-      lib,
-      pkgs,
-      system,
-      rustToolchain,
-      ...
-    }:
+    { pkgs, rustToolchain, ... }:
     let
-      source = import ../packages/source.nix { inherit lib; };
-
-      generatedCargoNix = inputs.crate2nix.tools.${system}.generatedCargoNix {
-        inherit (cargoWorkspace) name;
-        src = source.rust;
-      };
-
       buildRustCrateForPkgs =
         cratePkgs:
         cratePkgs.buildRustCrate.override {
@@ -28,7 +11,7 @@ in
 
       importCargoNix =
         targetPkgs:
-        import generatedCargoNix {
+        import ../../Cargo.nix {
           pkgs = targetPkgs;
           inherit buildRustCrateForPkgs;
           applyCargoProfiles = true;
