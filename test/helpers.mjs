@@ -1,0 +1,56 @@
+import { spawn } from "node:child_process"
+import { createRequire } from "node:module"
+import { createInterface } from "node:readline"
+
+const require = createRequire(import.meta.url)
+
+export const counterApi = require("../index.js")
+
+const capability = counterApi.checkCapability()
+const pmuSkipped = process.env.IC_SKIP_PMU === "1"
+
+if (process.env.IC_REQUIRE_PMU === "1" && !capability.available) {
+  throw new Error(`IC_REQUIRE_PMU=1 but counting is unavailable: ${JSON.stringify(capability)}`)
+}
+
+/** `test()` options that skip when no PMU is usable. */
+export const needsPmu = {
+  skip: pmuSkipped
+    ? "IC_SKIP_PMU=1"
+    : capability.available
+      ? false
+      : `no PMU: ${capability.reason}`,
+}
+
+export function readSpinPath() {
+  const path = process.env.IC_SPIN_PATH
+  if (!path) throw new Error("IC_SPIN_PATH must point at the spin test binary")
+  return path
+}
+
+/** Spawns the spin helper and resolves once it prints its pid. */
+export function spawnSpin(iterations) {
+  const child = spawn(readSpinPath(), [String(iterations)], { stdio: ["pipe", "pipe", "inherit"] })
+  const lines = createInterface({ input: child.stdout })
+  const output = []
+  const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)))
+  const ready = new Promise((resolve, reject) => {
+    lines.on("line", (line) => {
+      output.push(line)
+      if (line.startsWith("ready ")) resolve(Number(line.split(" ")[1]))
+    })
+    child.on("error", reject)
+  })
+  return { child, ready, exited, output }
+}
+
+export function readOwnCount(output) {
+  const line = output.find((entry) => entry.startsWith("own "))
+  return Number(line.split(" ")[1])
+}
+
+export function measureSpread(values) {
+  const max = Math.max(...values)
+  const min = Math.min(...values)
+  return { max, min, absolute: max - min, relative: (max - min) / min }
+}

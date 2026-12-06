@@ -1,0 +1,26 @@
+{
+  "name": "instruction-counter-linux-x64-gnu",
+  "version": "0.1.0",
+  "description": "Prebuilt linux-x64-gnu binary for instruction-counter.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NephewAI/instruction-counter.git"
+  },
+  "main": "instruction-counter.linux-x64-gnu.node",
+  "files": [
+    "instruction-counter.linux-x64-gnu.node"
+  ],
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "libc": [
+    "glibc"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

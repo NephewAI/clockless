@@ -1,0 +1,35 @@
+{
+  "name": "instruction-counter",
+  "version": "0.1.0",
+  "description": "Count retired user-space CPU instructions per thread, per process or per pid with Linux perf_event_open.",
+  "license": "MIT",
+  "author": "Luke Bailey",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NephewAI/instruction-counter.git"
+  },
+  "keywords": [
+    "perf",
+    "perf_event_open",
+    "instructions",
+    "pmu",
+    "benchmark",
+    "napi"
+  ],
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "optionalDependencies": {
+    "instruction-counter-linux-arm64-gnu": "0.1.0",
+    "instruction-counter-linux-x64-gnu": "0.1.0"
+  }
+}
