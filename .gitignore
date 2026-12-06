@@ -1,0 +1,5 @@
+/target
+/result*
+/node_modules
+*.node
+.direnv

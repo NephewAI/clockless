@@ -1,0 +1,18 @@
+[package]
+name = "instruction-counter-addon"
+description = "N-API bindings for instruction-counter."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+instruction-counter-core.workspace = true
+napi.workspace = true
+napi-derive.workspace = true
+
+[build-dependencies]
+napi-build.workspace = true

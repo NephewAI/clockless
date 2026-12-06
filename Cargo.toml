@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/addon", "crates/spin"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.88"
+
+[workspace.dependencies]
+instruction-counter-core = { path = "crates/core" }
+libc = "0.2.191"
+napi = { version = "3.16.3", default-features = false, features = ["napi9"] }
+napi-build = "2.7.0"
+napi-derive = "3.7.2"
+proptest = "1.12.0"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = true
