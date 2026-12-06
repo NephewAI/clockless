@@ -15,7 +15,7 @@ pub type CounterResult<T> = std::result::Result<T, CounterError>;
 #[derive(Debug, Error)]
 pub enum CounterError {
     /// The kernel refused to open a counter.
-    #[error("perf_event_open failed for thread {thread}: {source}")]
+    #[error("perf_event_open failed for thread {thread}")]
     EventOpenFailed {
         /// The thread the counter was for.
         thread: TaskId,
@@ -24,11 +24,11 @@ pub enum CounterError {
     },
 
     /// `read()` on an open counter failed.
-    #[error("reading a counter failed: {0}")]
-    EventReadFailed(io::Error),
+    #[error("reading a counter failed")]
+    EventReadFailed(#[source] io::Error),
 
     /// `/proc/<pid>/task` could not be listed.
-    #[error("listing the threads of process {process} failed: {source}")]
+    #[error("listing the threads of process {process} failed")]
     ThreadListFailed {
         /// The process whose threads were listed.
         process: TaskId,
@@ -82,6 +82,20 @@ pub enum CounterError {
 }
 
 impl CounterError {
+    /// # Describe Chain
+    ///
+    /// This error and every cause behind it on one line, e.g. for a JavaScript error message.
+    pub fn describe_chain(&self) -> String {
+        let mut description = self.to_string();
+        let mut cause = std::error::Error::source(self);
+        while let Some(error) = cause {
+            description.push_str(": ");
+            description.push_str(&error.to_string());
+            cause = error.source();
+        }
+        description
+    }
+
     /// # Read Errno
     ///
     /// The OS error number behind this error, if there is one.

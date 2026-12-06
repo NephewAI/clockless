@@ -1,5 +1,6 @@
 //! Properties of the sample arithmetic: subtracting baselines, summing threads, multiplexing.
 
+use eyre::Result;
 use instruction_counter_core::{
     CounterError, SummedSample,
     sample::{MAX_CORE_PMUS, MAX_SAFE_NUMBER, RawSample, TaskSample, convert_to_safe_number},
@@ -75,16 +76,16 @@ fn sums_the_same_in_any_order(
     #[strategy = any_task_samples()] mut tasks: Vec<TaskSample>,
     rotation: usize,
 ) {
-    let forward = SummedSample::sum_tasks(&tasks).unwrap();
+    let forward = SummedSample::sum_tasks(&tasks)?;
     let len = tasks.len().max(1);
     tasks.rotate_left(rotation % len);
     tasks.reverse();
-    prop_assert_eq!(forward, SummedSample::sum_tasks(&tasks).unwrap());
+    prop_assert_eq!(forward, SummedSample::sum_tasks(&tasks)?);
 }
 
 #[property_test]
 fn sums_each_field_across_threads(#[strategy = any_task_samples()] tasks: Vec<TaskSample>) {
-    let summed = SummedSample::sum_tasks(&tasks).unwrap();
+    let summed = SummedSample::sum_tasks(&tasks)?;
     let samples = || tasks.iter().flat_map(TaskSample::list_samples);
 
     prop_assert_eq!(summed.instructions, samples().map(|s| s.value).sum::<u64>());
@@ -103,8 +104,8 @@ fn never_shrinks_when_a_thread_is_added(
     #[strategy = any_task_samples()] tasks: Vec<TaskSample>,
     #[strategy = any_task_sample()] extra: TaskSample,
 ) {
-    let before = SummedSample::sum_tasks(&tasks).unwrap();
-    let after = SummedSample::sum_tasks(&[tasks, vec![extra]].concat()).unwrap();
+    let before = SummedSample::sum_tasks(&tasks)?;
+    let after = SummedSample::sum_tasks(&[tasks, vec![extra]].concat())?;
 
     prop_assert!(after.instructions >= before.instructions);
     prop_assert!(after.time_enabled >= before.time_enabled);
@@ -133,7 +134,7 @@ fn reports_overflow_instead_of_wrapping(#[strategy = 1u64..] value: u64) {
 fn flags_the_sum_when_any_thread_is_multiplexed(
     #[strategy = any_task_samples()] tasks: Vec<TaskSample>,
 ) {
-    let summed = SummedSample::sum_tasks(&tasks).unwrap();
+    let summed = SummedSample::sum_tasks(&tasks)?;
     prop_assert_eq!(
         summed.multiplexed,
         tasks.iter().any(TaskSample::is_multiplexed)
@@ -181,7 +182,7 @@ fn leaves_clean_samples_unflagged(
         .iter()
         .map(|sample| TaskSample::from_samples(&[*sample]))
         .collect();
-    let summed = SummedSample::sum_tasks(&tasks).unwrap();
+    let summed = SummedSample::sum_tasks(&tasks)?;
 
     prop_assert!(!summed.multiplexed);
     prop_assert_eq!(summed.time_enabled, summed.time_running);
@@ -192,14 +193,13 @@ fn subtracts_additively(#[strategy = growing_snapshots()] snapshots: [Vec<TaskSa
     let [start, middle, end] = snapshots;
     let delta = |later: &[TaskSample], earlier: &[TaskSample]| {
         let mut deltas = Vec::new();
-        TaskSample::subtract_every_task(later, earlier, &mut deltas).unwrap();
-        deltas
+        TaskSample::subtract_every_task(later, earlier, &mut deltas).map(|()| deltas)
     };
 
-    let whole = delta(&end, &start);
-    let joined: Vec<_> = delta(&middle, &start)
+    let whole = delta(&end, &start)?;
+    let joined: Vec<_> = delta(&middle, &start)?
         .iter()
-        .zip(&delta(&end, &middle))
+        .zip(&delta(&end, &middle)?)
         .map(|(a, b)| add_task_samples(a, b))
         .collect();
     prop_assert_eq!(whole, joined);
@@ -247,10 +247,11 @@ fn converts_exactly_up_to_two_to_the_53(value: u64) {
 }
 
 #[test]
-fn converts_the_boundary_values() {
+fn converts_the_boundary_values() -> Result<()> {
     assert_eq!(
-        convert_to_safe_number(MAX_SAFE_NUMBER).unwrap(),
+        convert_to_safe_number(MAX_SAFE_NUMBER)?,
         MAX_SAFE_NUMBER as f64
     );
     assert!(convert_to_safe_number(MAX_SAFE_NUMBER + 1).is_err());
+    Ok(())
 }

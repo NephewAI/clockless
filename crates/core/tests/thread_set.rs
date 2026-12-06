@@ -7,6 +7,7 @@ use std::{
     rc::Rc,
 };
 
+use eyre::Result;
 use instruction_counter_core::{
     CounterError, CounterResult, TaskId,
     thread_set::{EventOpener, ProcThreadLister, ThreadLister, ThreadSetOpener},
@@ -74,12 +75,9 @@ impl SimulatedProcess {
     }
 
     fn exit_thread(&mut self, victim: usize) {
-        if self.threads.len() > 1 {
-            let tid = *self
-                .threads
-                .keys()
-                .nth(victim % self.threads.len())
-                .unwrap();
+        if self.threads.len() > 1
+            && let Some(&tid) = self.threads.keys().nth(victim % self.threads.len())
+        {
             self.threads.remove(&tid);
         }
     }
@@ -177,7 +175,7 @@ fn counts_every_thread_exactly_once(
     #[strategy = vec(any_mutation(), 0..20)] after_opening: Vec<ProcessMutation>,
 ) {
     let process = SimulatedProcess::create_shared(initial_threads, while_opening);
-    let handles = open_simulated(&process).unwrap();
+    let handles = open_simulated(&process)?;
     let mut state = process.borrow_mut();
 
     prop_assert!(!state.double_counted, "a thread carried two counters");
@@ -209,9 +207,8 @@ fn reports_a_missing_process() {
 }
 
 #[test]
-fn lists_this_process_and_its_thread() {
-    let threads = ProcThreadLister
-        .list_threads(TaskId::read_current_process())
-        .unwrap();
+fn lists_this_process_and_its_thread() -> Result<()> {
+    let threads = ProcThreadLister.list_threads(TaskId::read_current_process())?;
     assert!(threads.contains(&TaskId::read_current_thread()));
+    Ok(())
 }

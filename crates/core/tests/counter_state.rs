@@ -72,7 +72,7 @@ fn matches_the_reference_model(
     for operation in operations {
         match operation {
             CounterOperation::Start => {
-                counter.start_counting(OWNER).unwrap();
+                counter.start_counting(OWNER)?;
                 model.total += step;
                 model.baseline = Some(model.total);
                 model.frozen = None;
@@ -86,10 +86,10 @@ fn matches_the_reference_model(
                 };
 
                 match (model.frozen, model.baseline) {
-                    (Some(frozen), _) => prop_assert_eq!(result.unwrap().instructions, frozen),
+                    (Some(frozen), _) => prop_assert_eq!(result?.instructions, frozen),
                     (None, Some(baseline)) => {
                         model.total += step;
-                        let reading = result.unwrap();
+                        let reading = result?;
                         prop_assert_eq!(reading.instructions, model.total - baseline);
                         prop_assert!(!reading.multiplexed);
                         if stopping {

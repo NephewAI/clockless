@@ -207,6 +207,78 @@ rec {
     #   inject test dependencies into the build
 
     crates = {
+      "addr2line" = rec {
+        crateName = "addr2line";
+        version = "0.27.1";
+        edition = "2018";
+        readme = "README.md";
+        crateBin = [ ];
+        sha256 = "1m192k4g1n77m8vwm8iqs6ppf8vbn9k5n03lyyqif5pbj1w1frz5";
+        dependencies = [
+          {
+            name = "gimli";
+            packageId = "gimli";
+            usesDefaultFeatures = false;
+            features = [ "read" ];
+          }
+        ];
+        features = {
+          "all" = [
+            "bin"
+            "wasm"
+          ];
+          "alloc" = [ "dep:alloc" ];
+          "bin" = [
+            "loader"
+            "rustc-demangle"
+            "cpp_demangle"
+            "fallible-iterator"
+            "smallvec"
+            "dep:clap"
+          ];
+          "core" = [ "dep:core" ];
+          "cpp_demangle" = [ "dep:cpp_demangle" ];
+          "default" = [
+            "rustc-demangle"
+            "cpp_demangle"
+            "loader"
+            "fallible-iterator"
+            "smallvec"
+          ];
+          "fallible-iterator" = [ "dep:fallible-iterator" ];
+          "loader" = [
+            "std"
+            "dep:object"
+            "dep:memmap2"
+            "dep:typed-arena"
+          ];
+          "rustc-demangle" = [ "dep:rustc-demangle" ];
+          "rustc-dep-of-std" = [
+            "core"
+            "alloc"
+            "gimli/rustc-dep-of-std"
+          ];
+          "smallvec" = [ "dep:smallvec" ];
+          "std" = [ "gimli/std" ];
+          "wasm" = [ "object/wasm" ];
+        };
+      };
+      "adler2" = rec {
+        crateName = "adler2";
+        version = "2.0.1";
+        edition = "2021";
+        readme = "README.md";
+        sha256 = "1ymy18s9hs7ya1pjc9864l30wk8p2qfqdi7mhhcc5nfakxbij09j";
+        authors = [
+          "Jonas Schievink <jonasschievink@gmail.com>"
+          "oyvindln <oyvindln@users.noreply.github.com>"
+        ];
+        features = {
+          "core" = [ "dep:core" ];
+          "default" = [ "std" ];
+          "rustc-dep-of-std" = [ "core" ];
+        };
+      };
       "aho-corasick" = rec {
         crateName = "aho-corasick";
         version = "1.1.5";
@@ -400,6 +472,105 @@ rec {
         sha256 = "0lqasy5i30flcgih1b50kvsk6z32g09r1q4ql7q81pj6228jy0zj";
         authors = [ "Josh Stone <cuviper@gmail.com>" ];
 
+      };
+      "backtrace" = rec {
+        crateName = "backtrace";
+        version = "0.3.77";
+        edition = "2024";
+        readme = "README.md";
+        sha256 = "0kyjvr93ss0dj7qhbf63n4h37m7s887i711np0vqaa7k2w125x22";
+        authors = [ "The Rust Project Developers" ];
+        dependencies = [
+          {
+            name = "addr2line";
+            packageId = "addr2line";
+            usesDefaultFeatures = false;
+            target =
+              { target, features }:
+              (
+                !(
+                  (target."windows" or false)
+                  && ("msvc" == target."env" or null)
+                  && (!("uwp" == target."vendor" or null))
+                )
+              );
+          }
+          {
+            name = "cfg-if";
+            packageId = "cfg-if";
+          }
+          {
+            name = "libc";
+            packageId = "libc";
+            usesDefaultFeatures = false;
+            target =
+              { target, features }:
+              (
+                !(
+                  (target."windows" or false)
+                  && ("msvc" == target."env" or null)
+                  && (!("uwp" == target."vendor" or null))
+                )
+              );
+          }
+          {
+            name = "miniz_oxide";
+            packageId = "miniz_oxide";
+            usesDefaultFeatures = false;
+            target =
+              { target, features }:
+              (
+                !(
+                  (target."windows" or false)
+                  && ("msvc" == target."env" or null)
+                  && (!("uwp" == target."vendor" or null))
+                )
+              );
+          }
+          {
+            name = "object";
+            packageId = "object";
+            usesDefaultFeatures = false;
+            target =
+              { target, features }:
+              (
+                !(
+                  (target."windows" or false)
+                  && ("msvc" == target."env" or null)
+                  && (!("uwp" == target."vendor" or null))
+                )
+              );
+            features = [
+              "read_core"
+              "elf"
+              "macho"
+              "pe"
+              "xcoff"
+              "unaligned"
+              "archive"
+            ];
+          }
+          {
+            name = "rustc-demangle";
+            packageId = "rustc-demangle";
+          }
+          {
+            name = "windows-link";
+            packageId = "windows-link";
+            target = { target, features }: ((target."windows" or false) || ("cygwin" == target."os" or null));
+          }
+        ];
+        features = {
+          "cpp_demangle" = [ "dep:cpp_demangle" ];
+          "default" = [ "std" ];
+          "ruzstd" = [ "dep:ruzstd" ];
+          "serde" = [ "dep:serde" ];
+          "serialize-serde" = [ "serde" ];
+        };
+        resolvedDefaultFeatures = [
+          "default"
+          "std"
+        ];
       };
       "bit-set" = rec {
         crateName = "bit-set";
@@ -856,6 +1027,96 @@ rec {
         sha256 = "0y9asv286gc92n02i11f5h15h91ljizjx4cz3j5dz8dkfqw1p4p0";
 
       };
+      "color-eyre" = rec {
+        crateName = "color-eyre";
+        version = "0.6.5";
+        edition = "2018";
+        readme = "README.md";
+        sha256 = "0vgjy8q6c4fin6inh7ik66rkkyjwar3ai8z33vbacckqnkphp4p5";
+        libName = "color_eyre";
+        authors = [ "Jane Lusby <jlusby@yaah.dev>" ];
+        dependencies = [
+          {
+            name = "backtrace";
+            packageId = "backtrace";
+          }
+          {
+            name = "color-spantrace";
+            packageId = "color-spantrace";
+            optional = true;
+          }
+          {
+            name = "eyre";
+            packageId = "eyre";
+          }
+          {
+            name = "indenter";
+            packageId = "indenter";
+          }
+          {
+            name = "once_cell";
+            packageId = "once_cell";
+          }
+          {
+            name = "owo-colors";
+            packageId = "owo-colors";
+          }
+          {
+            name = "tracing-error";
+            packageId = "tracing-error";
+            optional = true;
+          }
+        ];
+        features = {
+          "capture-spantrace" = [
+            "tracing-error"
+            "color-spantrace"
+          ];
+          "color-spantrace" = [ "dep:color-spantrace" ];
+          "default" = [
+            "track-caller"
+            "capture-spantrace"
+          ];
+          "issue-url" = [ "url" ];
+          "tracing-error" = [ "dep:tracing-error" ];
+          "url" = [ "dep:url" ];
+        };
+        resolvedDefaultFeatures = [
+          "capture-spantrace"
+          "color-spantrace"
+          "default"
+          "tracing-error"
+          "track-caller"
+        ];
+      };
+      "color-spantrace" = rec {
+        crateName = "color-spantrace";
+        version = "0.3.0";
+        edition = "2018";
+        readme = "README.md";
+        sha256 = "09xl077fs44yvqajmr52mjbghvkfwg6fnd3jpialnd8kvylqxf5q";
+        libName = "color_spantrace";
+        authors = [ "Jane Lusby <jlusby@yaah.dev>" ];
+        dependencies = [
+          {
+            name = "once_cell";
+            packageId = "once_cell";
+          }
+          {
+            name = "owo-colors";
+            packageId = "owo-colors";
+          }
+          {
+            name = "tracing-core";
+            packageId = "tracing-core";
+          }
+          {
+            name = "tracing-error";
+            packageId = "tracing-error";
+          }
+        ];
+
+      };
       "colorchoice" = rec {
         crateName = "colorchoice";
         version = "1.0.6";
@@ -1032,6 +1293,44 @@ rec {
           "std" = [ "libc/std" ];
         };
         resolvedDefaultFeatures = [ "std" ];
+      };
+      "eyre" = rec {
+        crateName = "eyre";
+        version = "0.6.14";
+        edition = "2018";
+        readme = "README.md";
+        sha256 = "18w6i5apbrn7cy17dx9f50dn8h3n08krpnsdl94mb735rkdhk0y0";
+        authors = [
+          "David Tolnay <dtolnay@gmail.com>"
+          "Jane Lusby <jlusby42@gmail.com>"
+        ];
+        dependencies = [
+          {
+            name = "indenter";
+            packageId = "indenter";
+          }
+          {
+            name = "once_cell";
+            packageId = "once_cell";
+          }
+        ];
+        buildDependencies = [
+          {
+            name = "autocfg";
+            packageId = "autocfg";
+          }
+        ];
+        features = {
+          "default" = [
+            "auto-install"
+            "track-caller"
+          ];
+        };
+        resolvedDefaultFeatures = [
+          "auto-install"
+          "default"
+          "track-caller"
+        ];
       };
       "fastrand" = rec {
         crateName = "fastrand";
@@ -1611,6 +1910,44 @@ rec {
           "sys_rng"
         ];
       };
+      "gimli" = rec {
+        crateName = "gimli";
+        version = "0.34.0";
+        edition = "2024";
+        readme = "README.md";
+        sha256 = "047xmabk4x75a2i47m860d7z9p8bryrbz5jk7di1iia9ngqclcqh";
+        features = {
+          "default" = [
+            "read-all"
+            "write"
+          ];
+          "endian-reader" = [
+            "read"
+            "dep:stable_deref_trait"
+          ];
+          "fallible-iterator" = [ "dep:fallible-iterator" ];
+          "read" = [ "read-core" ];
+          "read-all" = [
+            "read"
+            "std"
+            "endian-reader"
+          ];
+          "rustc-dep-of-std" = [
+            "dep:core"
+            "dep:alloc"
+          ];
+          "std" = [ "stable_deref_trait?/std" ];
+          "write" = [
+            "dep:fnv"
+            "dep:hashbrown"
+            "dep:indexmap"
+          ];
+        };
+        resolvedDefaultFeatures = [
+          "read"
+          "read-core"
+        ];
+      };
       "hashbrown" = rec {
         crateName = "hashbrown";
         version = "0.17.2";
@@ -1654,6 +1991,18 @@ rec {
         readme = "README.md";
         sha256 = "1sjmpsdl8czyh9ywl3qcsfsq9a307dg4ni2vnlwgnzzqhc4y0113";
 
+      };
+      "indenter" = rec {
+        crateName = "indenter";
+        version = "0.3.4";
+        edition = "2018";
+        readme = "README.md";
+        sha256 = "1maq7yl2px9y40f68c2g2gjsq93rabphzp5shinj8nsldplfckcn";
+        authors = [ "Jane Lusby <jlusby@yaah.dev>" ];
+        features = {
+          "default" = [ ];
+        };
+        resolvedDefaultFeatures = [ "default" ];
       };
       "indexmap" = rec {
         crateName = "indexmap";
@@ -1770,6 +2119,14 @@ rec {
             name = "clap";
             packageId = "clap";
             features = [ "derive" ];
+          }
+          {
+            name = "color-eyre";
+            packageId = "color-eyre";
+          }
+          {
+            name = "eyre";
+            packageId = "eyre";
           }
           {
             name = "libc";
@@ -2031,6 +2388,39 @@ rec {
           "default"
           "std"
         ];
+      };
+      "miniz_oxide" = rec {
+        crateName = "miniz_oxide";
+        version = "0.9.1";
+        edition = "2021";
+        readme = "Readme.md";
+        sha256 = "0k2bgjzk2sbsynpsv4wizwxbqp6vs7g08y5anbkrh3l6a15bqgxn";
+        authors = [
+          "Frommi <daniil.liferenko@gmail.com>"
+          "oyvindln <oyvindln@users.noreply.github.com>"
+          "Rich Geldreich richgel99@gmail.com"
+        ];
+        dependencies = [
+          {
+            name = "adler2";
+            packageId = "adler2";
+            usesDefaultFeatures = false;
+          }
+        ];
+        features = {
+          "alloc" = [ "dep:alloc" ];
+          "core" = [ "dep:core" ];
+          "default" = [ "with-alloc" ];
+          "rustc-dep-of-std" = [
+            "core"
+            "alloc"
+            "adler2/rustc-dep-of-std"
+          ];
+          "serde" = [ "dep:serde" ];
+          "simd" = [ "simd-adler32" ];
+          "simd-adler32" = [ "dep:simd-adler32" ];
+          "std" = [ "serde?/std" ];
+        };
       };
       "napi" = rec {
         crateName = "napi";
@@ -2482,6 +2872,103 @@ rec {
         };
         resolvedDefaultFeatures = [ "std" ];
       };
+      "object" = rec {
+        crateName = "object";
+        version = "0.40.0";
+        edition = "2024";
+        readme = "README.md";
+        sha256 = "170br99f2pl58gaadjmpxbmpwj3zi5jjvq3nc4wx9l5rc41rl8nx";
+        dependencies = [
+          {
+            name = "memchr";
+            packageId = "memchr";
+            usesDefaultFeatures = false;
+          }
+        ];
+        features = {
+          "all" = [
+            "read"
+            "write"
+            "build"
+            "std"
+            "compression"
+            "names"
+            "wasm"
+          ];
+          "alloc" = [ "dep:alloc" ];
+          "build" = [
+            "build_core"
+            "write_std"
+            "elf"
+          ];
+          "build_core" = [
+            "read_core"
+            "write_core"
+          ];
+          "compression" = [
+            "dep:flate2"
+            "dep:ruzstd"
+            "std"
+          ];
+          "core" = [ "dep:core" ];
+          "default" = [
+            "read"
+            "compression"
+          ];
+          "doc" = [ "all" ];
+          "pe" = [ "coff" ];
+          "read" = [
+            "read_core"
+            "archive"
+            "coff"
+            "elf"
+            "macho"
+            "pe"
+            "xcoff"
+          ];
+          "rustc-dep-of-std" = [
+            "core"
+            "alloc"
+            "memchr/rustc-dep-of-std"
+          ];
+          "std" = [ "memchr/std" ];
+          "unstable-all" = [
+            "all"
+            "unstable"
+            "goff"
+          ];
+          "wasm" = [ "dep:wasmparser" ];
+          "write" = [
+            "write_std"
+            "coff"
+            "elf"
+            "macho"
+            "pe"
+            "xcoff"
+          ];
+          "write_core" = [
+            "dep:crc32fast"
+            "dep:indexmap"
+            "dep:hashbrown"
+          ];
+          "write_std" = [
+            "write_core"
+            "std"
+            "indexmap?/std"
+            "crc32fast?/std"
+          ];
+        };
+        resolvedDefaultFeatures = [
+          "archive"
+          "coff"
+          "elf"
+          "macho"
+          "pe"
+          "read_core"
+          "unaligned"
+          "xcoff"
+        ];
+      };
       "once_cell" = rec {
         crateName = "once_cell";
         version = "1.21.4";
@@ -2518,6 +3005,22 @@ rec {
           "default" = [ ];
         };
         resolvedDefaultFeatures = [ "default" ];
+      };
+      "owo-colors" = rec {
+        crateName = "owo-colors";
+        version = "4.4.2";
+        edition = "2021";
+        readme = "README.md";
+        sha256 = "05qijxzp9nmvfvxjv13z3ba7122ys8px3v3p6h4pk6skbrhiv5c7";
+        libName = "owo_colors";
+        authors = [ "jam1garner <8260240+jam1garner@users.noreply.github.com>" ];
+        features = {
+          "supports-color" = [ "dep:supports-color" ];
+          "supports-colors" = [
+            "dep:supports-color-2"
+            "supports-color"
+          ];
+        };
       };
       "pin-project-lite" = rec {
         crateName = "pin-project-lite";
@@ -3025,6 +3528,19 @@ rec {
           "unicode-script"
           "unicode-segment"
         ];
+      };
+      "rustc-demangle" = rec {
+        crateName = "rustc-demangle";
+        version = "0.1.28";
+        edition = "2015";
+        readme = "README.md";
+        sha256 = "1sr083jamg89zcxmchia1pdn584smsy2r32kk9q30a5vm3zmcjxp";
+        libName = "rustc_demangle";
+        authors = [ "Alex Crichton <alex@alexcrichton.com>" ];
+        features = {
+          "core" = [ "dep:core" ];
+          "rustc-dep-of-std" = [ "core" ];
+        };
       };
       "rustc-hash" = rec {
         crateName = "rustc-hash";
@@ -4119,6 +4635,43 @@ rec {
           "default"
           "once_cell"
           "std"
+        ];
+      };
+      "tracing-error" = rec {
+        crateName = "tracing-error";
+        version = "0.2.1";
+        edition = "2018";
+        readme = "README.md";
+        sha256 = "1nzk6qcvhmxxy3lw1nj71anmfmvxlnk78l5lym1389vs1l1825cb";
+        libName = "tracing_error";
+        authors = [
+          "Eliza Weisman <eliza@buoyant.io>"
+          "Jane Lusby <jlusby@yaah.dev>"
+          "Tokio Contributors <team@tokio.rs>"
+        ];
+        dependencies = [
+          {
+            name = "tracing";
+            packageId = "tracing";
+            usesDefaultFeatures = false;
+            features = [ "std" ];
+          }
+          {
+            name = "tracing-subscriber";
+            packageId = "tracing-subscriber";
+            usesDefaultFeatures = false;
+            features = [
+              "registry"
+              "fmt"
+            ];
+          }
+        ];
+        features = {
+          "default" = [ "traced-error" ];
+        };
+        resolvedDefaultFeatures = [
+          "default"
+          "traced-error"
         ];
       };
       "tracing-log" = rec {

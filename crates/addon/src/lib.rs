@@ -222,8 +222,8 @@ fn build_coded_error(code: &str, errno: Option<i32>, detail: &str) -> Error {
 fn convert_open_error(error: &CounterError, target: CounterTarget) -> Error {
     let reason = error.classify(target);
     let detail = match ProbeContext::read_system().paranoid {
-        Some(level) => format!("{error} (perf_event_paranoid={level})"),
-        None => error.to_string(),
+        Some(level) => format!("{} (perf_event_paranoid={level})", error.describe_chain()),
+        None => error.describe_chain(),
     };
     build_coded_error(reason.describe_code(), error.read_errno(), &detail)
 }
@@ -235,5 +235,5 @@ fn convert_counter_error(error: CounterError) -> Error {
         CounterError::PrecisionLoss(_) => "precision",
         _ => "read-failed",
     };
-    build_coded_error(code, error.read_errno(), &error.to_string())
+    build_coded_error(code, error.read_errno(), &error.describe_chain())
 }

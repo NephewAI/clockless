@@ -2,23 +2,24 @@
 
 use std::{fs, path::PathBuf};
 
+use eyre::Result;
 use instruction_counter_core::{
     InheritMode, TaskId,
     event::{EventRequest, attribute_flags},
     pmu::{CorePmu, CorePmuSet},
 };
 
-fn create_devices_dir(label: &str, pmus: &[(&str, &str)]) -> PathBuf {
+fn create_devices_dir(label: &str, pmus: &[(&str, &str)]) -> Result<PathBuf> {
     let dir = std::env::temp_dir().join(format!(
         "instruction-counter-{label}-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&dir);
     for (name, pmu_type) in pmus {
-        fs::create_dir_all(dir.join(name)).unwrap();
-        fs::write(dir.join(name).join("type"), pmu_type).unwrap();
+        fs::create_dir_all(dir.join(name))?;
+        fs::write(dir.join(name).join("type"), pmu_type)?;
     }
-    dir
+    Ok(dir)
 }
 
 fn build_flags(pmu: CorePmu, inherit: InheritMode) -> u64 {
@@ -32,14 +33,15 @@ fn build_flags(pmu: CorePmu, inherit: InheritMode) -> u64 {
 }
 
 #[test]
-fn detects_a_generic_pmu() {
-    let dir = create_devices_dir("generic", &[("cpu", "4\n")]);
+fn detects_a_generic_pmu() -> Result<()> {
+    let dir = create_devices_dir("generic", &[("cpu", "4\n")])?;
     assert_eq!(CorePmuSet::detect_in(&dir), CorePmuSet::create_generic());
+    Ok(())
 }
 
 #[test]
-fn detects_both_core_types_of_a_hybrid_cpu() {
-    let dir = create_devices_dir("hybrid", &[("cpu_core", "4\n"), ("cpu_atom", "10\n")]);
+fn detects_both_core_types_of_a_hybrid_cpu() -> Result<()> {
+    let dir = create_devices_dir("hybrid", &[("cpu_core", "4\n"), ("cpu_atom", "10\n")])?;
     let pmus = CorePmuSet::detect_in(&dir);
 
     assert!(pmus.is_hybrid());
@@ -50,12 +52,14 @@ fn detects_both_core_types_of_a_hybrid_cpu() {
             CorePmu::Hybrid { pmu_type: 10 }
         ]
     );
+    Ok(())
 }
 
 #[test]
-fn falls_back_to_generic_with_one_core_type() {
-    let dir = create_devices_dir("half", &[("cpu_core", "4\n")]);
+fn falls_back_to_generic_with_one_core_type() -> Result<()> {
+    let dir = create_devices_dir("half", &[("cpu_core", "4\n")])?;
     assert!(!CorePmuSet::detect_in(&dir).is_hybrid());
+    Ok(())
 }
 
 #[test]

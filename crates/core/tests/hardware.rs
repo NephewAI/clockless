@@ -1,23 +1,24 @@
 //! Tests that need a working PMU; run them with `--include-ignored`.
 
+use std::thread;
+
+use eyre::{Result, bail, eyre};
 use instruction_counter_core::{
-    CapabilityReport, CounterTarget, InheritMode, InstructionCounter, SummedSample, TaskId,
-    calibration::run_calibration_spin,
+    CapabilityReport, CounterResult, CounterTarget, InheritMode, InstructionCounter, SummedSample,
+    TaskId, calibration::run_calibration_spin,
 };
 use proptest::{prelude::*, property_test, test_runner::Config};
 
 /// How far, in instructions, counts may stray from perfectly affine in the spin length.
 const AFFINE_TOLERANCE: i128 = 64;
 
-fn open_thread_counter() -> InstructionCounter {
-    InstructionCounter::new(CounterTarget::CurrentThread).expect("thread counter opens")
+fn open_thread_counter() -> CounterResult<InstructionCounter> {
+    InstructionCounter::new(CounterTarget::CurrentThread)
 }
 
-fn count_spin(counter: &mut InstructionCounter, iterations: u64) -> SummedSample {
-    let (_, reading) = counter
-        .measure(|| run_calibration_spin(iterations))
-        .unwrap();
-    reading
+fn count_spin(counter: &mut InstructionCounter, iterations: u64) -> CounterResult<SummedSample> {
+    let (_, reading) = counter.measure(|| run_calibration_spin(iterations))?;
+    Ok(reading)
 }
 
 fn assert_clean(reading: &SummedSample) {
@@ -38,13 +39,13 @@ fn counts_spins_affinely(
     #[strategy = 0u64..200_000] first: u64,
     #[strategy = 0u64..200_000] second: u64,
 ) {
-    let mut counter = open_thread_counter();
-    count_spin(&mut counter, 1_000);
+    let mut counter = open_thread_counter()?;
+    count_spin(&mut counter, 1_000)?;
 
-    let empty = count_spin(&mut counter, 0);
-    let one = count_spin(&mut counter, first);
-    let other = count_spin(&mut counter, second);
-    let both = count_spin(&mut counter, first + second);
+    let empty = count_spin(&mut counter, 0)?;
+    let one = count_spin(&mut counter, first)?;
+    let other = count_spin(&mut counter, second)?;
+    let both = count_spin(&mut counter, first + second)?;
     for reading in [&empty, &one, &other, &both] {
         assert_clean(reading);
     }
@@ -58,30 +59,33 @@ fn counts_spins_affinely(
 
 #[test]
 #[ignore = "needs a PMU"]
-fn repeats_the_same_spin_exactly() {
-    let mut counter = open_thread_counter();
-    count_spin(&mut counter, 1_000);
+fn repeats_the_same_spin_exactly() -> Result<()> {
+    let mut counter = open_thread_counter()?;
+    count_spin(&mut counter, 1_000)?;
 
-    let counts: Vec<u64> = (0..20)
-        .map(|_| count_spin(&mut counter, 1_000_000).instructions)
-        .collect();
-    let spread = counts.iter().max().unwrap() - counts.iter().min().unwrap();
-    assert!(spread <= 64, "spread {spread} over {counts:?}");
+    let counts = (0..20)
+        .map(|_| Ok(count_spin(&mut counter, 1_000_000)?.instructions))
+        .collect::<CounterResult<Vec<u64>>>()?;
+    let (Some(max), Some(min)) = (counts.iter().max(), counts.iter().min()) else {
+        bail!("no counts were taken");
+    };
+
+    assert!(max - min <= 64, "spread {} over {counts:?}", max - min);
+    Ok(())
 }
 
 #[test]
 #[ignore = "needs a PMU"]
-fn counts_threads_spawned_after_opening_the_process() {
+fn counts_threads_spawned_after_opening_the_process() -> Result<()> {
     let mut counter = InstructionCounter::new(CounterTarget::Process {
         process: TaskId::read_current_process(),
         inherit: InheritMode::ThreadsOnly,
-    })
-    .unwrap();
-    let solo = count_spin(&mut open_thread_counter(), 5_000_000).instructions;
+    })?;
+    let solo = count_spin(&mut open_thread_counter()?, 5_000_000)?.instructions;
 
-    let (_, reading) = counter
-        .measure(|| std::thread::spawn(|| run_calibration_spin(5_000_000)).join())
-        .unwrap();
+    let (joined, reading) =
+        counter.measure(|| thread::spawn(|| run_calibration_spin(5_000_000)).join())?;
+    joined.map_err(|_| eyre!("the spin thread panicked"))?;
 
     assert_clean(&reading);
     assert!(
@@ -89,4 +93,5 @@ fn counts_threads_spawned_after_opening_the_process() {
         "process {} < solo {solo}",
         reading.instructions
     );
+    Ok(())
 }

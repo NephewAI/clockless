@@ -5,12 +5,12 @@
 use std::{io, process};
 
 use clap::Parser;
+use eyre::{Result, WrapErr};
 use instruction_counter_core::{
-    CounterError, CounterTarget, InstructionCounter, calibration::run_calibration_spin,
+    CounterTarget, InstructionCounter, calibration::run_calibration_spin,
 };
 use nix::sys::signal::{SigSet, Signal};
-use thiserror::Error;
-use tracing::{error, info};
+use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 /// The signal that tells spin to start.
@@ -25,39 +25,32 @@ struct SpinArguments {
     iterations: u64,
 }
 
-/// # Spin Error
-///
-/// Why spin failed.
-#[derive(Debug, Error)]
-enum SpinError {
-    #[error("counting failed: {0}")]
-    Counter(#[from] CounterError),
-    #[error("waiting for {START_SIGNAL} failed: {0}")]
-    Signal(#[from] nix::Error),
-}
-
-fn main() {
+fn main() -> Result<()> {
+    color_eyre::install()?;
     install_json_logging();
-
-    if let Err(err) = run(SpinArguments::parse()) {
-        error!(%err, "spin failed");
-        process::exit(1);
-    }
+    run(SpinArguments::parse())
 }
 
-fn run(arguments: SpinArguments) -> Result<(), SpinError> {
+fn run(arguments: SpinArguments) -> Result<()> {
     let start_signal = SigSet::from(START_SIGNAL);
-    start_signal.thread_block()?;
+    start_signal
+        .thread_block()
+        .wrap_err_with(|| format!("blocking {START_SIGNAL} before waiting for it"))?;
 
-    let mut counter = InstructionCounter::new(CounterTarget::CurrentThread)?;
+    let mut counter = InstructionCounter::new(CounterTarget::CurrentThread)
+        .wrap_err("opening a counter on this thread")?;
     info!(
         pid = process::id(),
         signal = %START_SIGNAL,
         "counter open; waiting for the start signal before spinning"
     );
-    start_signal.wait()?;
+    start_signal
+        .wait()
+        .wrap_err_with(|| format!("waiting for {START_SIGNAL}"))?;
 
-    let (_, reading) = counter.measure(|| run_calibration_spin(arguments.iterations))?;
+    let (_, reading) = counter
+        .measure(|| run_calibration_spin(arguments.iterations))
+        .wrap_err("counting the calibration spin")?;
 
     info!(
         instructions = reading.instructions,
