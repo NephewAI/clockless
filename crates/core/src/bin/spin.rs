@@ -2,16 +2,22 @@
 
 use std::io::{self, BufRead, Write};
 
+use clap::Parser;
 use instruction_counter_core::calibration::run_calibration_spin;
 use instruction_counter_core::counter::CounterTarget;
 use instruction_counter_core::event::TaskId;
 use instruction_counter_core::probe::open_instruction_counter;
 
+#[derive(Parser)]
+#[command(about = "Waits for a line on stdin, spins, and prints its own instruction count")]
+struct SpinArguments {
+    /// Iterations of the calibration spin.
+    #[arg(default_value_t = 50_000_000)]
+    iterations: u64,
+}
+
 fn main() {
-    let iterations: u64 = std::env::args()
-        .nth(1)
-        .and_then(|arg| arg.parse().ok())
-        .unwrap_or(50_000_000);
+    let SpinArguments { iterations } = SpinArguments::parse();
     let mut counter = open_instruction_counter(CounterTarget::CurrentThread).ok();
     println!("ready {}", std::process::id());
     io::stdout().flush().unwrap();
