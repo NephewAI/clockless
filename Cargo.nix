@@ -1776,6 +1776,11 @@ rec {
             packageId = "libc";
           }
           {
+            name = "nix";
+            packageId = "nix";
+            features = [ "signal" ];
+          }
+          {
             name = "thiserror";
             packageId = "thiserror";
           }
@@ -1852,6 +1857,7 @@ rec {
         };
         resolvedDefaultFeatures = [
           "default"
+          "extra_traits"
           "std"
         ];
       };
@@ -2347,6 +2353,60 @@ rec {
           "napi7"
           "napi8"
           "napi9"
+        ];
+      };
+      "nix" = rec {
+        crateName = "nix";
+        version = "0.32.0";
+        edition = "2021";
+        readme = "README.md";
+        sha256 = "1p0vb0zv2aam7kw6qfd6p7xcdszc2p3zwrzan869kx019z9hwwvp";
+        dependencies = [
+          {
+            name = "bitflags";
+            packageId = "bitflags";
+          }
+          {
+            name = "cfg-if";
+            packageId = "cfg-if";
+          }
+          {
+            name = "libc";
+            packageId = "libc";
+            features = [ "extra_traits" ];
+          }
+        ];
+        buildDependencies = [
+          {
+            name = "cfg_aliases";
+            packageId = "cfg_aliases";
+          }
+        ];
+        features = {
+          "aio" = [ "pin-project-lite" ];
+          "default" = [ ];
+          "dir" = [ "fs" ];
+          "event" = [ "poll" ];
+          "memoffset" = [ "dep:memoffset" ];
+          "mount" = [ "uio" ];
+          "mqueue" = [ "fs" ];
+          "net" = [ "socket" ];
+          "pin-project-lite" = [ "dep:pin-project-lite" ];
+          "ptrace" = [ "process" ];
+          "sched" = [ "process" ];
+          "signal" = [ "process" ];
+          "socket" = [ "memoffset" ];
+          "ucontext" = [ "signal" ];
+          "user" = [ "feature" ];
+          "zerocopy" = [
+            "fs"
+            "uio"
+          ];
+        };
+        resolvedDefaultFeatures = [
+          "default"
+          "process"
+          "signal"
         ];
       };
       "nohash-hasher" = rec {

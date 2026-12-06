@@ -28,9 +28,14 @@ export function readSpinPath() {
   return path;
 }
 
-/** Spawns the spin helper and resolves with its pid once it logs that it is ready. */
+/**
+ * Spawns the spin helper. `ready` resolves with its pid once its counter is open and it is
+ * waiting; `start()` sends the signal that makes it spin.
+ */
 export function spawnSpin(iterations) {
-  const child = spawn(readSpinPath(), [String(iterations)], { stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(readSpinPath(), [String(iterations)], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   const lines = createInterface({ input: child.stdout });
   const events = [];
   const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
@@ -38,25 +43,26 @@ export function spawnSpin(iterations) {
     lines.on("line", (line) => {
       const event = JSON.parse(line);
       events.push(event);
-      if (event.message === "ready") resolve(event.pid);
+      if (typeof event.pid === "number") resolve(event.pid);
     });
     child.on("error", reject);
   });
-  return { child, ready, exited, events };
+  const start = () => child.kill("SIGUSR1");
+  return { child, ready, start, exited, events };
 }
 
-/** Parses spin's JSON log lines. */
-export function parseSpinEvents(stdout) {
-  return stdout
-    .toString()
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line));
+/** Runs the spin helper to completion and returns its pid, exit code and own count. */
+export async function runSpin(iterations) {
+  const spin = spawnSpin(iterations);
+  const pid = await spin.ready;
+  spin.start();
+  const code = await spin.exited;
+  return { pid, code, own: readOwnCount(spin.events) };
 }
 
 /** The instruction count spin logged for its own spin. */
 export function readOwnCount(events) {
-  return events.find((event) => event.message === "counted").instructions;
+  return events.find((event) => typeof event.instructions === "number").instructions;
 }
 
 export function measureSpread(values) {

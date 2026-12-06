@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 
-import { counterApi, needsPmu, parseSpinEvents, readOwnCount, readSpinPath } from "./helpers.mjs";
+import { counterApi, needsPmu, runSpin } from "./helpers.mjs";
 
 const { openCounter, runCalibrationSpin } = counterApi;
 const indexPath = new URL("../index.js", import.meta.url).pathname;
@@ -47,22 +46,21 @@ test("counts a worker thread that existed before opening", needsPmu, async () =>
   assert.ok(reading.instructions >= solo, `process ${reading.instructions} < solo ${solo}`);
 });
 
-function countChildSpin(children) {
+async function countChildSpin(children) {
   using counter = openCounter({ scope: "process", children });
   counter.start();
-  const result = spawnSync(readSpinPath(), [String(SPIN_ITERATIONS)], { input: "\n" });
+  const { code, own } = await runSpin(SPIN_ITERATIONS);
   const reading = counter.stop();
-  assert.equal(result.status, 0);
-  const own = readOwnCount(parseSpinEvents(result.stdout));
+  assert.equal(code, 0);
   return { counted: reading.instructions, own };
 }
 
-test("follows child processes by default", needsPmu, () => {
-  const { counted, own } = countChildSpin(true);
+test("follows child processes by default", needsPmu, async () => {
+  const { counted, own } = await countChildSpin(true);
   assert.ok(counted >= own, `counted ${counted} < child ${own}`);
 });
 
-test("ignores child processes when children is false", needsPmu, () => {
-  const { counted, own } = countChildSpin(false);
+test("ignores child processes when children is false", needsPmu, async () => {
+  const { counted, own } = await countChildSpin(false);
   assert.ok(counted < own / 2, `counted ${counted} vs child ${own}`);
 });

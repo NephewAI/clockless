@@ -1,25 +1,39 @@
-//! Attach target for the tests: waits for a line on stdin, runs the calibration spin, and logs the
-//! instructions it counted for itself as JSON on stdout.
+//! Attach target for the tests. It opens a counter on itself, waits for `SIGUSR1` so a test can
+//! attach to it first, runs the calibration spin, and logs the instructions it counted for itself
+//! as JSON on stdout.
 
-use std::{
-    io::{self, BufRead},
-    process,
-};
+use std::{io, process};
 
 use clap::Parser;
 use instruction_counter_core::{
-    CounterResult, CounterTarget, InstructionCounter, calibration::run_calibration_spin,
+    CounterError, CounterTarget, InstructionCounter, calibration::run_calibration_spin,
 };
+use nix::sys::signal::{SigSet, Signal};
+use thiserror::Error;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
-/// Waits for a line on stdin, spins, and logs its own instruction count
+/// The signal that tells spin to start.
+const START_SIGNAL: Signal = Signal::SIGUSR1;
+
+/// Waits for SIGUSR1, spins, and logs its own instruction count
 #[derive(Debug, Parser)]
 #[command(about, long_about = None)]
 struct SpinArguments {
     /// Iterations of the calibration spin
     #[arg(default_value_t = 50_000_000)]
     iterations: u64,
+}
+
+/// # Spin Error
+///
+/// Why spin failed.
+#[derive(Debug, Error)]
+enum SpinError {
+    #[error("counting failed: {0}")]
+    Counter(#[from] CounterError),
+    #[error("waiting for {START_SIGNAL} failed: {0}")]
+    Signal(#[from] nix::Error),
 }
 
 fn main() {
@@ -31,10 +45,18 @@ fn main() {
     }
 }
 
-fn run(arguments: SpinArguments) -> CounterResult<()> {
+fn run(arguments: SpinArguments) -> Result<(), SpinError> {
+    // Blocked before announcing the pid, so an early signal waits instead of killing us.
+    let start_signal = SigSet::from(START_SIGNAL);
+    start_signal.thread_block()?;
+
     let mut counter = InstructionCounter::new(CounterTarget::CurrentThread)?;
-    info!(pid = process::id(), "ready");
-    wait_for_start_signal();
+    info!(
+        pid = process::id(),
+        signal = %START_SIGNAL,
+        "counter open; waiting for the start signal before spinning"
+    );
+    start_signal.wait()?;
 
     counter.start()?;
     run_calibration_spin(arguments.iterations);
@@ -43,7 +65,7 @@ fn run(arguments: SpinArguments) -> CounterResult<()> {
     info!(
         instructions = reading.instructions,
         iterations = arguments.iterations,
-        "counted"
+        "spin finished; instructions counted in-thread"
     );
     Ok(())
 }
@@ -57,9 +79,4 @@ fn install_json_logging() {
         .with_env_filter(filter)
         .with_writer(io::stdout)
         .init();
-}
-
-fn wait_for_start_signal() {
-    let mut line = String::new();
-    let _ = io::stdin().lock().read_line(&mut line);
 }
