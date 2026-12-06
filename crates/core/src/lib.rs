@@ -23,8 +23,7 @@ pub mod instruction_counter;
 pub mod perf_event;
 
 pub use capability_report::{
-    CapabilityReport, calibration_spin::run_calibration_spin, probe_context::ProbeContext,
-    unavailable_reason::UnavailableReason,
+    CapabilityReport, probe_context::ProbeContext, unavailable_reason::UnavailableReason,
 };
 pub use counter_error::{CounterError, CounterResult, describe_errno};
 pub use instruction_counter::{

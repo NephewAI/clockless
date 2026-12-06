@@ -234,17 +234,8 @@ class InstructionCounter {
   }
 }
 
-function runCalibrationSpin(iterations) {
-  const loaded = loadNativeBinding();
-  if (!loaded.binding) {
-    throw new CounterOpenError(loaded.reason, undefined, loaded.detail);
-  }
-  return loaded.binding.runCalibrationSpin(iterations);
-}
-
 exports.checkCapability = checkCapability;
 exports.openCounter = openCounter;
-exports.runCalibrationSpin = runCalibrationSpin;
 exports.InstructionCounter = InstructionCounter;
 exports.CounterOpenError = CounterOpenError;
 exports.MultiplexedReadError = MultiplexedReadError;

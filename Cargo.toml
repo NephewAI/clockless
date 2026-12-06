@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/addon"]
+members = ["crates/core", "crates/addon", "crates/spin-target"]
 
 [workspace.metadata]
 name = "instruction-counter"

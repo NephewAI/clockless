@@ -74,6 +74,3 @@ export class WrongThreadError extends Error {}
 export class CounterUsageError extends Error {
   readonly code: "invalid-scope" | "not-started" | "closed" | "read-failed" | "precision" | string;
 }
-
-/** @internal Fixed native workload used by the tests. */
-export function runCalibrationSpin(iterations: number): number;

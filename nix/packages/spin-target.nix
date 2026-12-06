@@ -2,6 +2,6 @@
   perSystem =
     { cargoNix, ... }:
     {
-      packages.spin-target = cargoNix.workspaceMembers.instruction-counter-core.build;
+      packages.spin-target = cargoNix.workspaceMembers.instruction-counter-spin-target.build;
     };
 }

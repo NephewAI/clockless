@@ -1,67 +1,61 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
-import { Worker } from "node:worker_threads";
 
+import { startCountingWorker } from "../support/fixed-workload.mjs";
 import { counterApi, needsPmu } from "../support/pmu-gate.mjs";
 import { runSpinTarget } from "../support/spin-target.mjs";
 
-const { openCounter, runCalibrationSpin } = counterApi;
-const indexPath = new URL("../../index.js", import.meta.url).pathname;
-const SPIN_ITERATIONS = 20_000_000;
-
-function measureSoloSpin() {
-  using counter = openCounter({ scope: "thread" });
-  counter.start();
-  runCalibrationSpin(SPIN_ITERATIONS);
-  return counter.stop().instructions;
-}
-
-function startSpinWorker(waitForMessage) {
-  const source = waitForMessage
-    ? `const { parentPort } = require("node:worker_threads"); const { runCalibrationSpin } = require(${JSON.stringify(indexPath)}); parentPort.once("message", () => { runCalibrationSpin(${SPIN_ITERATIONS}); process.exit(0) })`
-    : `const { runCalibrationSpin } = require(${JSON.stringify(indexPath)}); runCalibrationSpin(${SPIN_ITERATIONS})`;
-  return new Worker(source, { eval: true });
-}
+const { openCounter } = counterApi;
+const WORKLOAD_ITERATIONS = 20_000_000;
 
 test("counts a worker thread created after opening", needsPmu, async () => {
-  const solo = measureSoloSpin();
   using counter = openCounter({ scope: "process" });
   counter.start();
-  await once(startSpinWorker(false), "exit");
+  const { ownCount, exited } = startCountingWorker(WORKLOAD_ITERATIONS);
+  const workerOwn = await ownCount;
+  await exited;
   const reading = counter.stop();
   assert.equal(reading.multiplexed, false);
-  assert.ok(reading.instructions >= solo, `process ${reading.instructions} < solo ${solo}`);
+  assert.ok(
+    reading.instructions >= workerOwn,
+    `process ${reading.instructions} < worker ${workerOwn}`,
+  );
 });
 
 test("counts a worker thread that existed before opening", needsPmu, async () => {
-  const solo = measureSoloSpin();
-  const worker = startSpinWorker(true);
+  const { worker, ownCount, exited } = startCountingWorker(WORKLOAD_ITERATIONS, {
+    waitForMessage: true,
+  });
   await once(worker, "online");
   await new Promise((resolve) => setTimeout(resolve, 200));
   using counter = openCounter({ scope: "process" });
   counter.start();
   worker.postMessage("go");
-  await once(worker, "exit");
+  const workerOwn = await ownCount;
+  await exited;
   const reading = counter.stop();
-  assert.ok(reading.instructions >= solo, `process ${reading.instructions} < solo ${solo}`);
+  assert.ok(
+    reading.instructions >= workerOwn,
+    `process ${reading.instructions} < worker ${workerOwn}`,
+  );
 });
 
-async function countChildSpin(children) {
+async function countSpinTargetChild(children) {
   using counter = openCounter({ scope: "process", children });
   counter.start();
-  const { code, own } = await runSpinTarget(SPIN_ITERATIONS);
+  const { code, own } = await runSpinTarget(WORKLOAD_ITERATIONS);
   const reading = counter.stop();
   assert.equal(code, 0);
   return { counted: reading.instructions, own };
 }
 
 test("follows child processes by default", needsPmu, async () => {
-  const { counted, own } = await countChildSpin(true);
+  const { counted, own } = await countSpinTargetChild(true);
   assert.ok(counted >= own, `counted ${counted} < child ${own}`);
 });
 
 test("ignores child processes when children is false", needsPmu, async () => {
-  const { counted, own } = await countChildSpin(false);
+  const { counted, own } = await countSpinTargetChild(false);
   assert.ok(counted < own / 2, `counted ${counted} vs child ${own}`);
 });

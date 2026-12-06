@@ -3,11 +3,9 @@
 use std::thread;
 
 use eyre::{Result, eyre};
-use instruction_counter_core::{
-    CounterTarget, InheritMode, InstructionCounter, TaskId, run_calibration_spin,
-};
+use instruction_counter_core::{CounterTarget, InheritMode, InstructionCounter, TaskId};
 
-use super::{assert_clean, count_spin, open_thread_counter};
+use super::{assert_clean, count_fixed_workload, open_thread_counter, run_fixed_workload};
 
 #[test]
 #[ignore = "needs a PMU"]
@@ -16,11 +14,11 @@ fn counts_threads_spawned_after_opening_the_process() -> Result<()> {
         process: TaskId::read_current_process(),
         inherit: InheritMode::ThreadsOnly,
     })?;
-    let solo = count_spin(&mut open_thread_counter()?, 5_000_000)?.instructions;
+    let solo = count_fixed_workload(&mut open_thread_counter()?, 5_000_000)?.instructions;
 
     let (joined, reading) =
-        counter.measure(|| thread::spawn(|| run_calibration_spin(5_000_000)).join())?;
-    joined.map_err(|_| eyre!("the spin thread panicked"))?;
+        counter.measure(|| thread::spawn(|| run_fixed_workload(5_000_000)).join())?;
+    joined.map_err(|_| eyre!("the workload thread panicked"))?;
 
     assert_clean(&reading);
     assert!(

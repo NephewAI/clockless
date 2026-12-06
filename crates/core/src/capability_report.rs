@@ -1,16 +1,14 @@
 //! This module holds `CapabilityReport`: whether counting works here, and if not, why. The
-//! classification and the probe's workload live below.
+//! classification behind it lives below.
 
-pub mod calibration_spin;
 pub mod probe_context;
 pub mod unavailable_reason;
 
+use std::hint::black_box;
+
 use tracing::debug;
 
-use crate::{
-    CorePmuSet, CounterTarget, InstructionCounter, ProbeContext, UnavailableReason,
-    run_calibration_spin,
-};
+use crate::{CorePmuSet, CounterTarget, InstructionCounter, ProbeContext, UnavailableReason};
 
 const PROBE_ITERATIONS: u64 = 10_000;
 
@@ -61,7 +59,8 @@ impl CapabilityReport {
     }
 
     fn record_probe_counts(context: &mut ProbeContext, mut counter: InstructionCounter) {
-        match counter.measure(|| run_calibration_spin(PROBE_ITERATIONS)) {
+        let probe_work = || (0..PROBE_ITERATIONS).map(black_box).sum::<u64>();
+        match counter.measure(probe_work) {
             Ok((_, reading)) => {
                 context.probe_count = Some(reading.instructions);
                 context.probe_enabled = Some(reading.time_enabled);

@@ -485,13 +485,22 @@ name = "instruction-counter-core"
 version = "0.1.0"
 dependencies = [
  "arrayvec",
+ "eyre",
+ "libc",
+ "proptest",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "instruction-counter-spin-target"
+version = "0.1.0"
+dependencies = [
  "clap",
  "color-eyre",
  "eyre",
- "libc",
+ "instruction-counter-core",
  "nix",
- "proptest",
- "thiserror",
  "tracing",
  "tracing-subscriber",
 ]

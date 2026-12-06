@@ -1,0 +1,21 @@
+[package]
+name = "instruction-counter-spin-target"
+description = "Test fixture: a process that counts a fixed workload in-thread, for the pid-attach tests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "spin-target"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+color-eyre.workspace = true
+eyre.workspace = true
+instruction-counter-core.workspace = true
+nix.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

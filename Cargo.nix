@@ -143,6 +143,21 @@ rec {
       # File a bug if you depend on any for non-debug work!
       debug = internal.debugCrate { inherit packageId; };
     };
+    "instruction-counter-spin-target" = rec {
+      packageId = "instruction-counter-spin-target";
+      build = internal.buildRustCrateWithFeatures {
+        packageId = "instruction-counter-spin-target";
+      };
+      # The test executables, not run. Overridable like `build`.
+      buildTests = internal.buildRustCrateWithFeatures {
+        packageId = "instruction-counter-spin-target";
+        buildTests = true;
+      };
+
+      # Debug support which might change between releases.
+      # File a bug if you depend on any for non-debug work!
+      debug = internal.debugCrate { inherit packageId; };
+    };
   };
 
   # A derivation that joins the outputs of all workspace members together.
@@ -2092,13 +2107,6 @@ rec {
         crateName = "instruction-counter-core";
         version = "0.1.0";
         edition = "2024";
-        crateBin = [
-          {
-            name = "spin-target";
-            path = "src/bin/spin-target.rs";
-            requiredFeatures = [ ];
-          }
-        ];
         localCrate = {
           relativePath = "/crates/core";
           src = localCratesSrc "/crates/core";
@@ -2116,6 +2124,54 @@ rec {
             packageId = "arrayvec";
           }
           {
+            name = "libc";
+            packageId = "libc";
+          }
+          {
+            name = "thiserror";
+            packageId = "thiserror";
+          }
+          {
+            name = "tracing";
+            packageId = "tracing";
+          }
+        ];
+        devDependencies = [
+          {
+            name = "eyre";
+            packageId = "eyre";
+          }
+          {
+            name = "proptest";
+            packageId = "proptest";
+            features = [ "attr-macro" ];
+          }
+        ];
+
+      };
+      "instruction-counter-spin-target" = rec {
+        crateName = "instruction-counter-spin-target";
+        version = "0.1.0";
+        edition = "2024";
+        crateBin = [
+          {
+            name = "spin-target";
+            path = "src/main.rs";
+            requiredFeatures = [ ];
+          }
+        ];
+        localCrate = {
+          relativePath = "/crates/spin-target";
+          src = localCratesSrc "/crates/spin-target";
+        };
+        # The source with the default filter. With `localCratesFileset`, the
+        # crate is built from `internal.filesetLocalCrateSrc` instead.
+        src = lib.cleanSourceWith {
+          filter = sourceFilter;
+          src = localCrate.src;
+        };
+        dependencies = [
+          {
             name = "clap";
             packageId = "clap";
             features = [ "derive" ];
@@ -2129,17 +2185,13 @@ rec {
             packageId = "eyre";
           }
           {
-            name = "libc";
-            packageId = "libc";
+            name = "instruction-counter-core";
+            packageId = "instruction-counter-core";
           }
           {
             name = "nix";
             packageId = "nix";
             features = [ "signal" ];
-          }
-          {
-            name = "thiserror";
-            packageId = "thiserror";
           }
           {
             name = "tracing";
@@ -2152,13 +2204,6 @@ rec {
               "env-filter"
               "json"
             ];
-          }
-        ];
-        devDependencies = [
-          {
-            name = "proptest";
-            packageId = "proptest";
-            features = [ "attr-macro" ];
           }
         ];
 
@@ -5362,6 +5407,7 @@ rec {
     workspaceMemberIds = [
       "instruction-counter-addon"
       "instruction-counter-core"
+      "instruction-counter-spin-target"
     ];
 
     # The cargo profiles of the workspace with the settings of the

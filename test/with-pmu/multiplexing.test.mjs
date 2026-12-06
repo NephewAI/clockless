@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { runFixedWorkload } from "../support/fixed-workload.mjs";
 import { counterApi, needsPmu } from "../support/pmu-gate.mjs";
 
-const { openCounter, runCalibrationSpin, MultiplexedReadError } = counterApi;
+const { openCounter, MultiplexedReadError } = counterApi;
 
 /** More events on one thread than any PMU has counters, so the kernel must rotate them. */
 const OVERSUBSCRIBED = 16;
@@ -13,7 +14,7 @@ function openOversubscribed(options) {
     openCounter({ scope: "thread" }, options),
   );
   for (const counter of counters) counter.start();
-  runCalibrationSpin(200_000_000);
+  runFixedWorkload(200_000_000);
   return counters;
 }
 
