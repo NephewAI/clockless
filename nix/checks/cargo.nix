@@ -1,19 +1,16 @@
 { config, ... }:
 let
-  inherit (config) cargoWorkspace;
+  inherit (config) cargoWorkspace sources;
 in
 {
   perSystem =
     {
       cargoNix,
       config,
-      lib,
+      pkgs,
       rustPlatform,
       ...
     }:
-    let
-      source = import ../packages/source.nix { inherit lib; };
-    in
     {
       checks = {
         core-tests = cargoNix.workspaceMembers.instruction-counter-core.build.override {
@@ -23,9 +20,9 @@ in
         clippy = rustPlatform.buildRustPackage {
           pname = "${cargoWorkspace.name}-clippy";
           inherit (cargoWorkspace) version;
-          src = source.rust;
+          src = sources.rust;
           cargoLock.lockFile = ../../Cargo.lock;
-          nativeBuildInputs = [ config.wildHook ];
+          nativeBuildInputs = [ (config.wildHook pkgs) ];
 
           buildPhase = ''
             runHook preBuild

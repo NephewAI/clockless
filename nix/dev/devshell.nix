@@ -13,7 +13,7 @@
           rustToolchain
           inputs'.fenix.packages.stable.rust-analyzer
           inputs'.crate2nix.packages.default
-          config.wildHook
+          (config.wildHook pkgs)
         ]
         ++ (with pkgs; [
           binutils

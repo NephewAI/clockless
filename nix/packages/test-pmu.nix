@@ -1,6 +1,6 @@
 { config, ... }:
 let
-  inherit (config) cargoWorkspace;
+  inherit (config) cargoWorkspace sources;
 in
 {
   perSystem =
@@ -12,7 +12,6 @@ in
       ...
     }:
     let
-      source = import ./source.nix { inherit lib; };
       coreTests = cargoNix.workspaceMembers.instruction-counter-core.buildTests;
     in
     {
@@ -29,7 +28,7 @@ in
             for suite in ${coreTests}/tests/*; do
               "$suite" --include-ignored
             done
-            cd ${source.javascript}
+            cd ${sources.javascript}
             node --test test/*.test.mjs
           '';
         };

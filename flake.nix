@@ -37,6 +37,7 @@
           ./nix/dev/wild.nix
           ./nix/dev/cargo-nix.nix
           ./nix/dev/cargo-workspace.nix
+          ./nix/dev/sources.nix
           ./nix/packages/addon.nix
           ./nix/packages/npm-dist.nix
           ./nix/packages/npm-package.nix

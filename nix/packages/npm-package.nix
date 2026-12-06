@@ -1,6 +1,6 @@
 { config, ... }:
 let
-  inherit (config) cargoWorkspace;
+  inherit (config) cargoWorkspace sources;
 in
 {
   perSystem =
@@ -10,14 +10,11 @@ in
       pkgs,
       ...
     }:
-    let
-      source = import ./source.nix { inherit lib; };
-    in
     {
       packages.npm-package = pkgs.stdenvNoCC.mkDerivation {
         pname = cargoWorkspace.name;
         inherit (cargoWorkspace) version;
-        src = source.javascript;
+        src = sources.javascript;
         strictDeps = true;
 
         nativeBuildInputs = [

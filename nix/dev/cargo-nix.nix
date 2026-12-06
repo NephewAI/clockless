@@ -1,6 +1,11 @@
 {
   perSystem =
-    { pkgs, rustToolchain, ... }:
+    {
+      config,
+      pkgs,
+      rustToolchain,
+      ...
+    }:
     let
       buildRustCrateForPkgs =
         cratePkgs:
@@ -15,7 +20,7 @@
           pkgs = targetPkgs;
           inherit buildRustCrateForPkgs;
           applyCargoProfiles = true;
-          crateConfig.nativeBuildInputs = [ (import ../lib/make-wild-hook.nix targetPkgs) ];
+          crateConfig.nativeBuildInputs = [ (config.wildHook targetPkgs) ];
         };
     in
     {
