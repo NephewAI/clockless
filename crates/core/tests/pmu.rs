@@ -1,92 +1,107 @@
-//! Tests that need a working PMU; run with `--include-ignored`.
+//! Finding core PMUs in a fake sysfs, and the attributes a counter is opened with.
 
-use instruction_counter_core::calibration::run_calibration_spin;
-use instruction_counter_core::counter::{CounterTarget, InstructionCounter};
-use instruction_counter_core::event::{InheritMode, TaskId};
-use instruction_counter_core::probe::probe_capability;
-use instruction_counter_core::reading::SummedSample;
-use proptest::prelude::*;
+use std::{fs, path::PathBuf};
 
-/// Allowed deviation from a perfectly affine count, in instructions.
-const AFFINE_TOLERANCE: i128 = 64;
+use instruction_counter_core::{
+    InheritMode, TaskId,
+    event::{EventRequest, attribute_flags},
+    pmu::{CorePmu, CorePmuSet},
+};
 
-fn open_thread_counter() -> InstructionCounter {
-    InstructionCounter::new(CounterTarget::CurrentThread).expect("thread counter opens")
+fn create_devices_dir(label: &str, pmus: &[(&str, &str)]) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "instruction-counter-{label}-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    for (name, pmu_type) in pmus {
+        fs::create_dir_all(dir.join(name)).unwrap();
+        fs::write(dir.join(name).join("type"), pmu_type).unwrap();
+    }
+    dir
 }
 
-fn count_spin(counter: &mut InstructionCounter, iterations: u64) -> SummedSample {
-    counter.start().unwrap();
-    run_calibration_spin(iterations);
-    counter.stop().unwrap()
-}
-
-fn assert_clean(reading: &SummedSample) {
-    assert!(!reading.multiplexed, "multiplexed: {reading:?}");
-    assert_eq!(reading.time_enabled, reading.time_running);
+fn build_flags(pmu: CorePmu, inherit: InheritMode) -> u64 {
+    EventRequest {
+        task: TaskId(0),
+        pmu,
+        inherit,
+    }
+    .build_attributes()
+    .flags
 }
 
 #[test]
-#[ignore = "needs a PMU"]
-fn reports_counting_available() {
-    let outcome = probe_capability();
-    assert_eq!(outcome.reason, None, "{outcome:?}");
+fn detects_a_generic_pmu() {
+    let dir = create_devices_dir("generic", &[("cpu", "4\n")]);
+    assert_eq!(CorePmuSet::detect_in(&dir), CorePmuSet::create_generic());
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(32))]
+#[test]
+fn detects_both_core_types_of_a_hybrid_cpu() {
+    let dir = create_devices_dir("hybrid", &[("cpu_core", "4\n"), ("cpu_atom", "10\n")]);
+    let pmus = CorePmuSet::detect_in(&dir);
 
-    #[test]
-    #[ignore = "needs a PMU"]
-    fn counts_spins_affinely(n in 0u64..200_000, m in 0u64..200_000) {
-        let mut counter = open_thread_counter();
-        count_spin(&mut counter, 1_000);
-        let zero = count_spin(&mut counter, 0);
-        let first = count_spin(&mut counter, n);
-        let second = count_spin(&mut counter, m);
-        let both = count_spin(&mut counter, n + m);
-        for reading in [&zero, &first, &second, &both] {
-            assert_clean(reading);
-        }
-        prop_assert!(first.instructions <= both.instructions);
-        let residual = i128::from(both.instructions) + i128::from(zero.instructions)
-            - i128::from(first.instructions)
-            - i128::from(second.instructions);
-        prop_assert!(residual.abs() <= AFFINE_TOLERANCE, "residual {residual}");
+    assert!(pmus.is_hybrid());
+    assert_eq!(
+        pmus.list_pmus(),
+        &[
+            CorePmu::Hybrid { pmu_type: 4 },
+            CorePmu::Hybrid { pmu_type: 10 }
+        ]
+    );
+}
+
+#[test]
+fn falls_back_to_generic_with_one_core_type() {
+    let dir = create_devices_dir("half", &[("cpu_core", "4\n")]);
+    assert!(!CorePmuSet::detect_in(&dir).is_hybrid());
+}
+
+#[test]
+fn excludes_kernel_hypervisor_and_guest_in_every_mode() {
+    let excluded = attribute_flags::EXCLUDE_KERNEL
+        | attribute_flags::EXCLUDE_HV
+        | attribute_flags::EXCLUDE_GUEST;
+    for inherit in [
+        InheritMode::Disabled,
+        InheritMode::ThreadsOnly,
+        InheritMode::ThreadsAndChildren,
+    ] {
+        assert_eq!(build_flags(CorePmu::Generic, inherit) & excluded, excluded);
     }
 }
 
 #[test]
-#[ignore = "needs a PMU"]
-fn repeats_the_same_spin_exactly() {
-    let mut counter = open_thread_counter();
-    count_spin(&mut counter, 1_000);
-    let counts: Vec<u64> = (0..20)
-        .map(|_| count_spin(&mut counter, 1_000_000).instructions)
-        .collect();
-    let spread = counts.iter().max().unwrap() - counts.iter().min().unwrap();
-    assert!(spread <= 64, "spread {spread} over {counts:?}");
+fn sets_the_inherit_flags_for_each_mode() {
+    let inherit_flags = |mode| {
+        build_flags(CorePmu::Generic, mode)
+            & (attribute_flags::INHERIT | attribute_flags::INHERIT_THREAD)
+    };
+
+    assert_eq!(inherit_flags(InheritMode::Disabled), 0);
+    assert_eq!(
+        inherit_flags(InheritMode::ThreadsOnly),
+        attribute_flags::INHERIT | attribute_flags::INHERIT_THREAD
+    );
+    assert_eq!(
+        inherit_flags(InheritMode::ThreadsAndChildren),
+        attribute_flags::INHERIT
+    );
 }
 
 #[test]
-#[ignore = "needs a PMU"]
-fn counts_threads_spawned_after_opening_the_process() {
-    let mut counter = InstructionCounter::new(CounterTarget::Process {
-        process: TaskId::read_current_process(),
-        inherit: InheritMode::ThreadsOnly,
-    })
-    .unwrap();
-    let solo = count_spin(&mut open_thread_counter(), 5_000_000).instructions;
+fn puts_the_hybrid_pmu_type_in_the_config() {
+    let config = |pmu| {
+        EventRequest {
+            task: TaskId(0),
+            pmu,
+            inherit: InheritMode::Disabled,
+        }
+        .build_attributes()
+        .config
+    };
 
-    counter.start().unwrap();
-    std::thread::spawn(|| run_calibration_spin(5_000_000))
-        .join()
-        .unwrap();
-    let reading = counter.stop().unwrap();
-    assert_clean(&reading);
-    assert!(
-        reading.instructions >= solo,
-        "process {} < solo {}",
-        reading.instructions,
-        solo
-    );
+    assert_eq!(config(CorePmu::Generic), 1);
+    assert_eq!(config(CorePmu::Hybrid { pmu_type: 10 }), (10 << 32) | 1);
 }

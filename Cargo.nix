@@ -374,6 +374,24 @@ rec {
         ];
 
       };
+      "arrayvec" = rec {
+        crateName = "arrayvec";
+        version = "0.7.9";
+        edition = "2018";
+        readme = "README.md";
+        sha256 = "0pb7z6bfckqqrznj702y32wclzgi591h3bgk7jg3w4kfs07lm9j7";
+        authors = [ "bluss" ];
+        features = {
+          "borsh" = [ "dep:borsh" ];
+          "default" = [ "std" ];
+          "serde" = [ "dep:serde" ];
+          "zeroize" = [ "dep:zeroize" ];
+        };
+        resolvedDefaultFeatures = [
+          "default"
+          "std"
+        ];
+      };
       "autocfg" = rec {
         crateName = "autocfg";
         version = "1.5.1";
@@ -846,7 +864,22 @@ rec {
         sha256 = "13inlk6l128nw8r0426fhhqjdg88vjcq53y0z9p5pj1lhjai2zwg";
 
       };
-      "convert_case" = rec {
+      "convert_case 0.11.0" = rec {
+        crateName = "convert_case";
+        version = "0.11.0";
+        edition = "2021";
+        readme = "README.md";
+        sha256 = "0jfv1ajyr65bjlx533n5alfkfjdl8ks4zxfywdiz1jnj1qcz1yxg";
+        authors = [ "rutrum <dave@rutrum.net>" ];
+        dependencies = [
+          {
+            name = "unicode-segmentation";
+            packageId = "unicode-segmentation";
+          }
+        ];
+
+      };
+      "convert_case 0.12.0" = rec {
         crateName = "convert_case";
         version = "0.12.0";
         edition = "2021";
@@ -1730,6 +1763,10 @@ rec {
         libName = "instruction_counter_core";
         dependencies = [
           {
+            name = "arrayvec";
+            packageId = "arrayvec";
+          }
+          {
             name = "clap";
             packageId = "clap";
             features = [ "derive" ];
@@ -1737,6 +1774,10 @@ rec {
           {
             name = "libc";
             packageId = "libc";
+          }
+          {
+            name = "thiserror";
+            packageId = "thiserror";
           }
           {
             name = "tracing";
@@ -1755,6 +1796,7 @@ rec {
           {
             name = "proptest";
             packageId = "proptest";
+            features = [ "attr-macro" ];
           }
         ];
 
@@ -2175,7 +2217,7 @@ rec {
         dependencies = [
           {
             name = "convert_case";
-            packageId = "convert_case";
+            packageId = "convert_case 0.12.0";
           }
           {
             name = "napi-derive-backend";
@@ -2234,7 +2276,7 @@ rec {
         dependencies = [
           {
             name = "convert_case";
-            packageId = "convert_case";
+            packageId = "convert_case 0.12.0";
           }
           {
             name = "proc-macro2";
@@ -2507,6 +2549,11 @@ rec {
             usesDefaultFeatures = false;
           }
           {
+            name = "proptest-macro";
+            packageId = "proptest-macro";
+            optional = true;
+          }
+          {
             name = "rand";
             packageId = "rand";
             usesDefaultFeatures = false;
@@ -2581,15 +2628,46 @@ rec {
           "x86" = [ "dep:x86" ];
         };
         resolvedDefaultFeatures = [
+          "attr-macro"
           "bit-set"
           "default"
           "fork"
+          "proptest-macro"
           "regex-syntax"
           "rusty-fork"
           "std"
           "tempfile"
           "timeout"
         ];
+      };
+      "proptest-macro" = rec {
+        crateName = "proptest-macro";
+        version = "0.6.0";
+        edition = "2021";
+        sha256 = "04n21cr7bwbwdmdyrfbcqa8v557ms8h14z48qq32533967m855z9";
+        procMacro = true;
+        libName = "proptest_macro";
+        authors = [ "The Proptest Developers" ];
+        dependencies = [
+          {
+            name = "convert_case";
+            packageId = "convert_case 0.11.0";
+          }
+          {
+            name = "proc-macro2";
+            packageId = "proc-macro2";
+          }
+          {
+            name = "quote";
+            packageId = "quote";
+          }
+          {
+            name = "syn";
+            packageId = "syn 3.0.10";
+            features = [ "full" ];
+          }
+        ];
+
       };
       "quick-error" = rec {
         crateName = "quick-error";
@@ -3690,6 +3768,51 @@ rec {
           "default"
           "getrandom"
         ];
+      };
+      "thiserror" = rec {
+        crateName = "thiserror";
+        version = "2.0.21";
+        edition = "2021";
+        readme = "README.md";
+        sha256 = "17hq1lh5dyr3bkc7zzjrbrp4qgkvhc48kgq1n5fdxkindaw2rr89";
+        authors = [ "David Tolnay <dtolnay@gmail.com>" ];
+        dependencies = [
+          {
+            name = "thiserror-impl";
+            packageId = "thiserror-impl";
+          }
+        ];
+        features = {
+          "default" = [ "std" ];
+        };
+        resolvedDefaultFeatures = [
+          "default"
+          "std"
+        ];
+      };
+      "thiserror-impl" = rec {
+        crateName = "thiserror-impl";
+        version = "2.0.21";
+        edition = "2021";
+        sha256 = "0945n8agp7kg6n6b35yyjb4g5xv2q22vrw15h6jj1nw76a99flgy";
+        procMacro = true;
+        libName = "thiserror_impl";
+        authors = [ "David Tolnay <dtolnay@gmail.com>" ];
+        dependencies = [
+          {
+            name = "proc-macro2";
+            packageId = "proc-macro2";
+          }
+          {
+            name = "quote";
+            packageId = "quote";
+          }
+          {
+            name = "syn";
+            packageId = "syn 3.0.10";
+          }
+        ];
+
       };
       "thread_local" = rec {
         crateName = "thread_local";

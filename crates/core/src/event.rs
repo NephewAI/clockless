@@ -1,9 +1,17 @@
-use std::io;
-use std::mem::size_of;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+//! This module wraps one `perf_event_open` counter: the attribute struct the kernel reads, opening
+//! a counter on a thread, and reading it back.
 
-use crate::pmu::CorePmu;
-use crate::reading::RawSample;
+use std::{
+    fmt, io,
+    mem::size_of,
+    os::fd::{AsRawFd, FromRawFd, OwnedFd},
+};
+
+use crate::{
+    error::{CounterError, CounterResult},
+    pmu::CorePmu,
+    sample::RawSample,
+};
 
 const PERF_TYPE_HARDWARE: u32 = 0;
 const PERF_COUNT_HW_INSTRUCTIONS: u64 = 1;
@@ -12,18 +20,30 @@ const PERF_FORMAT_TOTAL_TIME_ENABLED: u64 = 1 << 0;
 const PERF_FORMAT_TOTAL_TIME_RUNNING: u64 = 1 << 1;
 const PERF_FLAG_FD_CLOEXEC: libc::c_ulong = 1 << 3;
 
-const FLAG_INHERIT: u64 = 1 << 1;
-const FLAG_EXCLUDE_KERNEL: u64 = 1 << 5;
-const FLAG_EXCLUDE_HV: u64 = 1 << 6;
-const FLAG_EXCLUDE_GUEST: u64 = 1 << 20;
-const FLAG_INHERIT_THREAD: u64 = 1 << 35;
+/// `perf_event_attr` flag bits, as laid out in `linux/perf_event.h`.
+pub mod attribute_flags {
+    /// Follow tasks the counted task creates.
+    pub const INHERIT: u64 = 1 << 1;
+    /// Don't count kernel code.
+    pub const EXCLUDE_KERNEL: u64 = 1 << 5;
+    /// Don't count hypervisor code.
+    pub const EXCLUDE_HV: u64 = 1 << 6;
+    /// Don't count code running in a guest.
+    pub const EXCLUDE_GUEST: u64 = 1 << 20;
+    /// With `INHERIT`, follow new threads only, not forked processes.
+    pub const INHERIT_THREAD: u64 = 1 << 35;
+}
 
-/// A Linux thread id (or a process id, which is its main thread's id).
+/// # Task Id
+///
+/// A Linux thread id. A process id is its main thread's id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TaskId(pub i32);
 
 impl TaskId {
-    /// The calling thread, cached per thread so repeated calls skip the syscall.
+    /// # Read Current Thread
+    ///
+    /// The calling thread's id, cached per thread so repeated calls skip the syscall.
     pub fn read_current_thread() -> Self {
         thread_local! {
             static CURRENT: TaskId = TaskId(unsafe { libc::syscall(libc::SYS_gettid) } as i32);
@@ -31,186 +51,163 @@ impl TaskId {
         CURRENT.with(|task| *task)
     }
 
+    /// # Read Current Process
+    ///
+    /// This process's id.
     pub fn read_current_process() -> Self {
-        TaskId(unsafe { libc::getpid() })
+        Self(unsafe { libc::getpid() })
     }
 }
 
-/// Which new tasks an event follows after it is opened.
+impl fmt::Display for TaskId {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(formatter, "{}", self.0)
+    }
+}
+
+/// # Inherit Mode
+///
+/// Which tasks created after opening a counter also get counted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InheritMode {
+    /// Only the task the counter was opened on.
     Disabled,
+    /// New threads, but not forked processes.
     ThreadsOnly,
+    /// New threads and forked processes.
     ThreadsAndChildren,
 }
 
+/// # Perf Event Attributes
+///
+/// `struct perf_event_attr` with the `PERF_ATTR_SIZE_VER5` layout.
+#[repr(C)]
+#[derive(Debug, Default)]
+#[allow(missing_docs)]
+pub struct PerfEventAttributes {
+    pub kind: u32,
+    pub size: u32,
+    pub config: u64,
+    pub sample_period: u64,
+    pub sample_type: u64,
+    pub read_format: u64,
+    pub flags: u64,
+    pub wakeup_events: u32,
+    pub bp_type: u32,
+    pub config1: u64,
+    pub config2: u64,
+    pub branch_sample_type: u64,
+    pub sample_regs_user: u64,
+    pub sample_stack_user: u32,
+    pub clockid: i32,
+    pub sample_regs_intr: u64,
+    pub aux_watermark: u32,
+    pub sample_max_stack: u16,
+    pub reserved: u16,
+}
+
+const _: () = assert!(size_of::<PerfEventAttributes>() == 112);
+
+/// # Event Request
+///
+/// What to count: user-space instructions of one task on one core PMU.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EventRequest {
+    /// The thread to count.
     pub task: TaskId,
+    /// The core PMU to count on.
     pub pmu: CorePmu,
+    /// Which tasks created later are also counted.
     pub inherit: InheritMode,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OpenFailure {
-    pub errno: i32,
-    pub task: TaskId,
+impl EventRequest {
+    /// # Build Attributes
+    ///
+    /// The attributes for this request. Kernel, hypervisor and guest code are always excluded.
+    pub fn build_attributes(&self) -> PerfEventAttributes {
+        use attribute_flags::*;
+
+        let config = match self.pmu {
+            CorePmu::Generic => PERF_COUNT_HW_INSTRUCTIONS,
+            CorePmu::Hybrid { pmu_type } => {
+                (u64::from(pmu_type) << PERF_PMU_TYPE_SHIFT) | PERF_COUNT_HW_INSTRUCTIONS
+            }
+        };
+        let inherit = match self.inherit {
+            InheritMode::Disabled => 0,
+            InheritMode::ThreadsOnly => INHERIT | INHERIT_THREAD,
+            InheritMode::ThreadsAndChildren => INHERIT,
+        };
+
+        PerfEventAttributes {
+            kind: PERF_TYPE_HARDWARE,
+            size: size_of::<PerfEventAttributes>() as u32,
+            config,
+            read_format: PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING,
+            flags: EXCLUDE_KERNEL | EXCLUDE_HV | EXCLUDE_GUEST | inherit,
+            ..PerfEventAttributes::default()
+        }
+    }
 }
 
-/// `struct perf_event_attr`, `PERF_ATTR_SIZE_VER5` layout.
-#[repr(C)]
-#[derive(Default)]
-struct PerfEventAttr {
-    kind: u32,
-    size: u32,
-    config: u64,
-    sample_period: u64,
-    sample_type: u64,
-    read_format: u64,
-    flags: u64,
-    wakeup_events: u32,
-    bp_type: u32,
-    config1: u64,
-    config2: u64,
-    branch_sample_type: u64,
-    sample_regs_user: u64,
-    sample_stack_user: u32,
-    clockid: i32,
-    sample_regs_intr: u64,
-    aux_watermark: u32,
-    sample_max_stack: u16,
-    reserved: u16,
-}
-
-const _: () = assert!(size_of::<PerfEventAttr>() == 112);
-
-/// One open perf counter fd.
+/// # Event Descriptor
+///
+/// An open counter. It counts from the moment it opens, and closes when dropped.
 #[derive(Debug)]
 pub struct EventDescriptor {
     fd: OwnedFd,
 }
 
-fn build_event_attr(request: &EventRequest) -> PerfEventAttr {
-    let config = match request.pmu {
-        CorePmu::Generic => PERF_COUNT_HW_INSTRUCTIONS,
-        CorePmu::Hybrid { pmu_type } => {
-            (u64::from(pmu_type) << PERF_PMU_TYPE_SHIFT) | PERF_COUNT_HW_INSTRUCTIONS
-        }
-    };
-    let inherit = match request.inherit {
-        InheritMode::Disabled => 0,
-        InheritMode::ThreadsOnly => FLAG_INHERIT | FLAG_INHERIT_THREAD,
-        InheritMode::ThreadsAndChildren => FLAG_INHERIT,
-    };
-    PerfEventAttr {
-        kind: PERF_TYPE_HARDWARE,
-        size: size_of::<PerfEventAttr>() as u32,
-        config,
-        read_format: PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING,
-        flags: FLAG_EXCLUDE_KERNEL | FLAG_EXCLUDE_HV | FLAG_EXCLUDE_GUEST | inherit,
-        ..PerfEventAttr::default()
-    }
-}
-
-/// Opens a user-space instruction counter on one task; it starts counting immediately.
-pub fn open_instruction_event(request: &EventRequest) -> Result<EventDescriptor, OpenFailure> {
-    let attr = build_event_attr(request);
-    let fd = unsafe {
-        libc::syscall(
-            libc::SYS_perf_event_open,
-            &attr as *const PerfEventAttr,
-            request.task.0,
-            -1 as libc::c_int,
-            -1 as libc::c_int,
-            PERF_FLAG_FD_CLOEXEC,
-        )
-    };
-    if fd < 0 {
-        return Err(OpenFailure {
-            errno: read_last_errno(),
-            task: request.task,
-        });
-    }
-    Ok(EventDescriptor {
-        fd: unsafe { OwnedFd::from_raw_fd(fd as i32) },
-    })
-}
-
-fn read_last_errno() -> i32 {
-    io::Error::last_os_error().raw_os_error().unwrap_or(0)
-}
-
 impl EventDescriptor {
-    pub fn read_sample(&self) -> io::Result<RawSample> {
+    /// # Open Event Descriptor
+    ///
+    /// Opens a counter for `request`.
+    pub fn open(request: &EventRequest) -> CounterResult<Self> {
+        let attributes = request.build_attributes();
+        let fd = unsafe {
+            libc::syscall(
+                libc::SYS_perf_event_open,
+                &attributes as *const PerfEventAttributes,
+                request.task.0,
+                -1 as libc::c_int,
+                -1 as libc::c_int,
+                PERF_FLAG_FD_CLOEXEC,
+            )
+        };
+        if fd < 0 {
+            return Err(CounterError::EventOpenFailed {
+                thread: request.task,
+                source: io::Error::last_os_error(),
+            });
+        }
+
+        Ok(Self {
+            fd: unsafe { OwnedFd::from_raw_fd(fd as i32) },
+        })
+    }
+
+    /// # Read Sample
+    ///
+    /// The counter's value with its enabled and running times.
+    pub fn read_sample(&self) -> CounterResult<RawSample> {
         let mut words = [0u64; 3];
         let size = size_of::<[u64; 3]>();
         let read = unsafe { libc::read(self.fd.as_raw_fd(), words.as_mut_ptr().cast(), size) };
+
         if read < 0 {
-            return Err(io::Error::last_os_error());
+            return Err(CounterError::EventReadFailed(io::Error::last_os_error()));
         }
         if read as usize != size {
-            return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+            return Err(CounterError::EventReadFailed(
+                io::ErrorKind::UnexpectedEof.into(),
+            ));
         }
+
         Ok(RawSample {
             value: words[0],
             time_enabled: words[1],
             time_running: words[2],
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn build_request(pmu: CorePmu, inherit: InheritMode) -> EventRequest {
-        EventRequest {
-            task: TaskId(0),
-            pmu,
-            inherit,
-        }
-    }
-
-    #[test]
-    fn excludes_kernel_hypervisor_and_guest_always() {
-        for inherit in [
-            InheritMode::Disabled,
-            InheritMode::ThreadsOnly,
-            InheritMode::ThreadsAndChildren,
-        ] {
-            let attr = build_event_attr(&build_request(CorePmu::Generic, inherit));
-            let excluded = FLAG_EXCLUDE_KERNEL | FLAG_EXCLUDE_HV | FLAG_EXCLUDE_GUEST;
-            assert_eq!(attr.flags & excluded, excluded);
-            assert_eq!(attr.kind, PERF_TYPE_HARDWARE);
-            assert_eq!(attr.size, 112);
-        }
-    }
-
-    #[test]
-    fn sets_inherit_flags_per_mode() {
-        let flags = |mode| build_event_attr(&build_request(CorePmu::Generic, mode)).flags;
-        assert_eq!(
-            flags(InheritMode::Disabled) & (FLAG_INHERIT | FLAG_INHERIT_THREAD),
-            0
-        );
-        assert_eq!(
-            flags(InheritMode::ThreadsOnly) & (FLAG_INHERIT | FLAG_INHERIT_THREAD),
-            FLAG_INHERIT | FLAG_INHERIT_THREAD
-        );
-        assert_eq!(
-            flags(InheritMode::ThreadsAndChildren) & (FLAG_INHERIT | FLAG_INHERIT_THREAD),
-            FLAG_INHERIT
-        );
-    }
-
-    #[test]
-    fn encodes_hybrid_pmu_type_in_the_config() {
-        let attr = build_event_attr(&build_request(
-            CorePmu::Hybrid { pmu_type: 10 },
-            InheritMode::Disabled,
-        ));
-        assert_eq!(attr.config, (10u64 << 32) | 1);
-        let generic = build_event_attr(&build_request(CorePmu::Generic, InheritMode::Disabled));
-        assert_eq!(generic.config, 1);
     }
 }

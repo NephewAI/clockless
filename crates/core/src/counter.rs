@@ -1,150 +1,137 @@
-use std::io;
-use std::path::Path;
+//! This module holds `InstructionCounter`, which opens counters for a target, and the start, read
+//! and stop logic behind it.
 
-use crate::classify::{
-    ProbeContext, UnavailableReason, classify_probe_outcome, read_paranoid_level, read_seccomp_mode,
-};
-use crate::event::{EventRequest, InheritMode, TaskId};
-use crate::pmu::{CorePmuSet, EVENT_SOURCE_DEVICES, detect_core_pmus};
-use crate::reading::{
-    SampleArithmeticError, SummedSample, TaskSample, subtract_task_samples, sum_task_samples,
-};
-use crate::task_set::{
-    PerfEventOpener, ProcTaskLister, TaskEvents, TaskSetError, open_stable_task_set,
-};
 use tracing::debug;
 
-/// Anything that can produce one `TaskSample` per counted thread.
+use crate::{
+    error::{CounterError, CounterResult},
+    event::{EventDescriptor, EventRequest, InheritMode, TaskId},
+    pmu::CorePmuSet,
+    sample::{MAX_CORE_PMUS, RawSample, SummedSample, TaskSample},
+    thread_set::{PerfEventOpener, ProcThreadLister, ThreadEvents, ThreadSetOpener},
+};
+
+/// # Counter Target
+///
+/// What a counter counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CounterTarget {
+    /// The calling thread only.
+    CurrentThread,
+    /// Every thread of a process, this one or another.
+    Process {
+        /// The process to count.
+        process: TaskId,
+        /// Whether forked processes are counted as well as new threads.
+        inherit: InheritMode,
+    },
+}
+
+impl CounterTarget {
+    /// # Is Foreign
+    ///
+    /// Whether the target is a process other than this one.
+    pub fn is_foreign(&self) -> bool {
+        match self {
+            Self::CurrentThread => false,
+            Self::Process { process, .. } => *process != TaskId::read_current_process(),
+        }
+    }
+}
+
+/// # Sample Source
+///
+/// Produces one `TaskSample` per counted thread.
 pub trait SampleSource {
-    fn read_task_samples(&mut self, into: &mut Vec<TaskSample>) -> io::Result<()>;
+    /// # Read Task Samples
+    ///
+    /// Overwrites `into` with one sample per thread, in a stable order.
+    fn read_task_samples(&mut self, into: &mut Vec<TaskSample>) -> CounterResult<()>;
 }
 
-/// Open perf fds for every counted thread; dropping it closes them.
+/// # Opened Events
+///
+/// The open counters of every counted thread. Dropping it closes them.
 #[derive(Debug)]
-pub struct OpenedEventSet {
-    tasks: Vec<TaskEvents>,
+pub struct OpenedEvents {
+    threads: Vec<ThreadEvents>,
 }
 
-impl SampleSource for OpenedEventSet {
-    fn read_task_samples(&mut self, into: &mut Vec<TaskSample>) -> io::Result<()> {
+impl OpenedEvents {
+    /// # Open Events
+    ///
+    /// Opens a counter on every core PMU for each thread of `target`.
+    pub fn open(target: CounterTarget, pmus: &CorePmuSet) -> CounterResult<Self> {
+        let threads = match target {
+            CounterTarget::CurrentThread => vec![Self::open_current_thread(pmus)?],
+            CounterTarget::Process { process, inherit } => ThreadSetOpener {
+                lister: ProcThreadLister,
+                opener: PerfEventOpener { pmus, inherit },
+            }
+            .open_every_thread(process)?,
+        };
+        Ok(Self { threads })
+    }
+
+    /// # Count Threads
+    ///
+    /// How many threads were opened (threads created later aren't included).
+    pub fn count_threads(&self) -> usize {
+        self.threads.len()
+    }
+
+    fn open_current_thread(pmus: &CorePmuSet) -> CounterResult<ThreadEvents> {
+        let thread = TaskId::read_current_thread();
+        let descriptors = pmus
+            .list_pmus()
+            .iter()
+            .map(|&pmu| {
+                EventDescriptor::open(&EventRequest {
+                    task: thread,
+                    pmu,
+                    inherit: InheritMode::Disabled,
+                })
+            })
+            .collect::<CounterResult<_>>()?;
+
+        Ok(ThreadEvents {
+            thread,
+            descriptors,
+        })
+    }
+}
+
+impl SampleSource for OpenedEvents {
+    fn read_task_samples(&mut self, into: &mut Vec<TaskSample>) -> CounterResult<()> {
         into.clear();
-        let mut raw = [Default::default(); crate::reading::MAX_CORE_PMUS];
-        for task in &self.tasks {
-            for (slot, descriptor) in raw.iter_mut().zip(&task.descriptors) {
+        let mut raw = [RawSample::default(); MAX_CORE_PMUS];
+
+        for thread in &self.threads {
+            for (slot, descriptor) in raw.iter_mut().zip(&thread.descriptors) {
                 *slot = descriptor.read_sample()?;
             }
-            into.push(TaskSample::from_samples(&raw[..task.descriptors.len()]));
+            into.push(TaskSample::from_samples(&raw[..thread.descriptors.len()]));
         }
         Ok(())
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CounterTarget {
-    CurrentThread,
-    Process {
-        process: TaskId,
-        inherit: InheritMode,
-    },
-}
-
-pub fn detect_system_pmus() -> CorePmuSet {
-    detect_core_pmus(Path::new(EVENT_SOURCE_DEVICES))
-}
-
-/// Opens the fds for a target; the thread target counts only the calling thread.
-fn open_event_set(
-    target: CounterTarget,
-    pmus: &CorePmuSet,
-) -> Result<OpenedEventSet, TaskSetError> {
-    let tasks = match target {
-        CounterTarget::CurrentThread => {
-            let task = TaskId::read_current_thread();
-            let descriptors = pmus
-                .list_pmus()
-                .iter()
-                .map(|&pmu| {
-                    crate::event::open_instruction_event(&EventRequest {
-                        task,
-                        pmu,
-                        inherit: InheritMode::Disabled,
-                    })
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(TaskSetError::OpenFailed)?;
-            vec![TaskEvents { task, descriptors }]
-        }
-        CounterTarget::Process { process, inherit } => {
-            let mut opener = PerfEventOpener { pmus, inherit };
-            open_stable_task_set(process, &mut ProcTaskLister, &mut opener)?
-        }
-    };
-    Ok(OpenedEventSet { tasks })
-}
-
-/// Why `InstructionCounter::new` failed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CounterOpenFailure {
-    pub reason: UnavailableReason,
-    pub errno: Option<i32>,
-    pub paranoid: Option<i32>,
-    pub unstable: bool,
-}
-
-fn extract_errno(error: TaskSetError) -> i32 {
-    match error {
-        TaskSetError::OpenFailed(failure) => failure.errno,
-        TaskSetError::ListFailed { errno } => errno,
-        TaskSetError::NoSuchProcess => libc::ESRCH,
-        TaskSetError::UnstableTaskSet => libc::EAGAIN,
-    }
-}
-
-fn classify_open_error(error: TaskSetError, target: CounterTarget) -> CounterOpenFailure {
-    let errno = extract_errno(error);
-    let context = ProbeContext {
-        errno: Some(errno),
-        paranoid: read_paranoid_level(),
-        seccomp_mode: read_seccomp_mode(),
-        foreign_target: target_is_foreign(target),
-        ..ProbeContext::default()
-    };
-    let unstable = error == TaskSetError::UnstableTaskSet;
-    CounterOpenFailure {
-        reason: if unstable {
-            UnavailableReason::UnknownFailure
-        } else {
-            classify_probe_outcome(&context).unwrap_or(UnavailableReason::UnknownFailure)
-        },
-        errno: Some(errno),
-        paranoid: context.paranoid,
-        unstable,
-    }
-}
-
-fn target_is_foreign(target: CounterTarget) -> bool {
-    match target {
-        CounterTarget::CurrentThread => false,
-        CounterTarget::Process { process, .. } => process != TaskId::read_current_process(),
-    }
-}
-
+/// # Counter Phase
+///
+/// Where a counter is between `start` and `stop`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CounterPhase {
+    /// Opened, not started.
     Idle,
+    /// Started; reads return the count so far.
     Running,
-    Stopped { final_delta: SummedSample },
+    /// Stopped; reads return this final reading.
+    Stopped(SummedSample),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CounterStateError {
-    NotStarted,
-    WrongThread { owner: TaskId, caller: TaskId },
-    ReadFailed { errno: i32 },
-    ArithmeticFailed(SampleArithmeticError),
-}
-
-/// start/read/stop over a sample source, reusing its buffers between reads.
+/// # Counter State
+///
+/// Start, read and stop over any sample source, reusing its buffers between reads.
 pub struct CounterState<S> {
     source: S,
     phase: CounterPhase,
@@ -155,8 +142,10 @@ pub struct CounterState<S> {
 }
 
 impl<S: SampleSource> CounterState<S> {
-    /// `owner_thread` restricts every call to that thread (thread-scope counters).
-    pub fn create_counter(source: S, owner_thread: Option<TaskId>) -> Self {
+    /// # Create Counter State
+    ///
+    /// `owner_thread` restricts every call to that thread, for thread counters.
+    pub fn create(source: S, owner_thread: Option<TaskId>) -> Self {
         Self {
             source,
             phase: CounterPhase::Idle,
@@ -167,190 +156,102 @@ impl<S: SampleSource> CounterState<S> {
         }
     }
 
+    /// # Read Phase
+    ///
+    /// Where the counter is between `start` and `stop`.
     pub fn read_phase(&self) -> CounterPhase {
         self.phase
     }
 
-    /// Takes the baseline as the last step, so nothing after it is counted.
-    pub fn start_counting(&mut self, caller: TaskId) -> Result<(), CounterStateError> {
+    /// # Start Counting
+    ///
+    /// Takes the baseline. It's the last step, so nothing after it is counted.
+    pub fn start_counting(&mut self, caller: TaskId) -> CounterResult<()> {
         self.check_owner(caller)?;
-        self.source
-            .read_task_samples(&mut self.baseline)
-            .map_err(convert_io_error)?;
+        self.source.read_task_samples(&mut self.baseline)?;
         self.phase = CounterPhase::Running;
         Ok(())
     }
 
-    /// Reads first, then does arithmetic, so the cost of the arithmetic isn't counted.
-    pub fn read_delta(&mut self, caller: TaskId) -> Result<SummedSample, CounterStateError> {
+    /// # Read Delta
+    ///
+    /// The count since `start`. Reads first, so the arithmetic after it isn't counted.
+    pub fn read_delta(&mut self, caller: TaskId) -> CounterResult<SummedSample> {
         self.check_owner(caller)?;
         match self.phase {
-            CounterPhase::Idle => Err(CounterStateError::NotStarted),
-            CounterPhase::Stopped { final_delta } => Ok(final_delta),
-            CounterPhase::Running => self.compute_running_delta(),
+            CounterPhase::Idle => Err(CounterError::NotStarted),
+            CounterPhase::Stopped(final_reading) => Ok(final_reading),
+            CounterPhase::Running => {
+                self.source.read_task_samples(&mut self.current)?;
+                TaskSample::subtract_every_task(&self.current, &self.baseline, &mut self.deltas)?;
+                SummedSample::sum_tasks(&self.deltas)
+            }
         }
     }
 
-    pub fn stop_counting(&mut self, caller: TaskId) -> Result<SummedSample, CounterStateError> {
-        let delta = self.read_delta(caller)?;
-        self.phase = CounterPhase::Stopped { final_delta: delta };
-        Ok(delta)
+    /// # Stop Counting
+    ///
+    /// Freezes and returns the count since `start`.
+    pub fn stop_counting(&mut self, caller: TaskId) -> CounterResult<SummedSample> {
+        let reading = self.read_delta(caller)?;
+        self.phase = CounterPhase::Stopped(reading);
+        Ok(reading)
     }
 
-    fn compute_running_delta(&mut self) -> Result<SummedSample, CounterStateError> {
-        self.source
-            .read_task_samples(&mut self.current)
-            .map_err(convert_io_error)?;
-        subtract_task_samples(&self.current, &self.baseline, &mut self.deltas)
-            .map_err(CounterStateError::ArithmeticFailed)?;
-        sum_task_samples(&self.deltas).map_err(CounterStateError::ArithmeticFailed)
-    }
-
-    fn check_owner(&self, caller: TaskId) -> Result<(), CounterStateError> {
+    fn check_owner(&self, caller: TaskId) -> CounterResult<()> {
         match self.owner_thread {
-            Some(owner) if owner != caller => Err(CounterStateError::WrongThread { owner, caller }),
+            Some(owner) if owner != caller => Err(CounterError::WrongThread { owner, caller }),
             _ => Ok(()),
         }
     }
 }
 
-fn convert_io_error(error: io::Error) -> CounterStateError {
-    CounterStateError::ReadFailed {
-        errno: error.raw_os_error().unwrap_or(0),
-    }
-}
-
-/// A user-space instruction counter. Counting runs from `new`; dropping it closes the perf fds.
+/// # Instruction Counter
+///
+/// Counts user-space instructions for a target. Counting runs from `new`, `start` takes the
+/// baseline, and dropping the counter closes its fds.
 pub struct InstructionCounter {
-    state: CounterState<OpenedEventSet>,
+    state: CounterState<OpenedEvents>,
 }
 
 impl InstructionCounter {
-    pub fn new(target: CounterTarget) -> Result<Self, CounterOpenFailure> {
+    /// # New Instruction Counter
+    ///
+    /// Opens counters for `target` on every core PMU.
+    pub fn new(target: CounterTarget) -> CounterResult<Self> {
+        let pmus = CorePmuSet::detect_system();
+        let events = OpenedEvents::open(target, &pmus).inspect_err(|error| {
+            debug!(scope = ?target, %error, "counter failed to open");
+        })?;
+        debug!(scope = ?target, threads = events.count_threads(), hybrid = pmus.is_hybrid(), "counter opened");
+
         let owner = match target {
             CounterTarget::CurrentThread => Some(TaskId::read_current_thread()),
             CounterTarget::Process { .. } => None,
         };
-        let pmus = detect_system_pmus();
-        let events = open_event_set(target, &pmus).map_err(|error| {
-            let failure = classify_open_error(error, target);
-            debug!(scope = ?target, ?failure, "counter failed to open");
-            failure
-        })?;
-        debug!(scope = ?target, threads = events.tasks.len(), hybrid = pmus.is_hybrid(), "counter opened");
         Ok(Self {
-            state: CounterState::create_counter(events, owner),
+            state: CounterState::create(events, owner),
         })
     }
 
-    pub fn start(&mut self) -> Result<(), CounterStateError> {
+    /// # Start Counting
+    ///
+    /// Takes the baseline that `read` and `stop` measure from.
+    pub fn start(&mut self) -> CounterResult<()> {
         self.state.start_counting(TaskId::read_current_thread())
     }
 
-    pub fn read(&mut self) -> Result<SummedSample, CounterStateError> {
+    /// # Read Count
+    ///
+    /// Instructions since `start`, without stopping. After `stop`, the frozen reading.
+    pub fn read(&mut self) -> CounterResult<SummedSample> {
         self.state.read_delta(TaskId::read_current_thread())
     }
 
-    pub fn stop(&mut self) -> Result<SummedSample, CounterStateError> {
+    /// # Stop Counting
+    ///
+    /// Freezes and returns the reading since `start`.
+    pub fn stop(&mut self) -> CounterResult<SummedSample> {
         self.state.stop_counting(TaskId::read_current_thread())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::reading::RawSample;
-    use proptest::prelude::*;
-
-    /// One thread whose count grows by a fixed step on every read.
-    struct SteppingSource {
-        total: u64,
-        step: u64,
-    }
-
-    impl SampleSource for SteppingSource {
-        fn read_task_samples(&mut self, into: &mut Vec<TaskSample>) -> io::Result<()> {
-            self.total += self.step;
-            into.clear();
-            into.push(TaskSample::from_samples(&[RawSample {
-                value: self.total,
-                time_enabled: self.total,
-                time_running: self.total,
-            }]));
-            Ok(())
-        }
-    }
-
-    #[derive(Clone, Copy, Debug)]
-    enum CounterOperation {
-        Start,
-        Read,
-        Stop,
-        ReadFromOtherThread,
-    }
-
-    fn operation_strategy() -> impl Strategy<Value = CounterOperation> {
-        prop_oneof![
-            3 => Just(CounterOperation::Start),
-            4 => Just(CounterOperation::Read),
-            2 => Just(CounterOperation::Stop),
-            1 => Just(CounterOperation::ReadFromOtherThread),
-        ]
-    }
-
-    /// Reference model: what each operation must return.
-    #[derive(Default)]
-    struct CounterModel {
-        total: u64,
-        baseline: Option<u64>,
-        frozen: Option<u64>,
-    }
-
-    const OWNER: TaskId = TaskId(7);
-    const STRANGER: TaskId = TaskId(8);
-
-    proptest! {
-        #[test]
-        fn matches_the_reference_model(step in 1u64..1000, operations in prop::collection::vec(operation_strategy(), 0..60)) {
-            let mut counter = CounterState::create_counter(SteppingSource { total: 0, step }, Some(OWNER));
-            let mut model = CounterModel::default();
-            for operation in operations {
-                match operation {
-                    CounterOperation::Start => {
-                        prop_assert_eq!(counter.start_counting(OWNER), Ok(()));
-                        model.total += step;
-                        model.baseline = Some(model.total);
-                        model.frozen = None;
-                    }
-                    CounterOperation::Read | CounterOperation::Stop => {
-                        let result = if matches!(operation, CounterOperation::Read) {
-                            counter.read_delta(OWNER)
-                        } else {
-                            counter.stop_counting(OWNER)
-                        };
-                        if let Some(frozen) = model.frozen {
-                            prop_assert_eq!(result.map(|r| r.instructions), Ok(frozen));
-                        } else if let Some(baseline) = model.baseline {
-                            model.total += step;
-                            let expected = model.total - baseline;
-                            let reading = result.unwrap();
-                            prop_assert_eq!(reading.instructions, expected);
-                            prop_assert!(!reading.multiplexed);
-                            if matches!(operation, CounterOperation::Stop) {
-                                model.frozen = Some(expected);
-                            }
-                        } else {
-                            prop_assert_eq!(result, Err(CounterStateError::NotStarted));
-                        }
-                    }
-                    CounterOperation::ReadFromOtherThread => {
-                        prop_assert_eq!(
-                            counter.read_delta(STRANGER),
-                            Err(CounterStateError::WrongThread { owner: OWNER, caller: STRANGER })
-                        );
-                    }
-                }
-            }
-        }
     }
 }

@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use instruction_counter_core::counter::{CounterTarget, InstructionCounter};
+use instruction_counter_core::{CounterTarget, InstructionCounter};
 
 fn count_perf_fds() -> usize {
     fs::read_dir("/proc/self/fd")
@@ -18,6 +18,7 @@ fn closes_its_fds_when_dropped() {
     let counter =
         InstructionCounter::new(CounterTarget::CurrentThread).expect("thread counter opens");
     assert_eq!(count_perf_fds(), 1);
+
     drop(counter);
     assert_eq!(count_perf_fds(), 0);
 }

@@ -1,6 +1,11 @@
+//! This module holds a fixed workload whose instruction count depends only on its length, for
+//! probing counters and testing them.
+
 use std::hint::black_box;
 
-/// Fixed integer loop whose instruction count depends only on `iterations`.
+/// # Run Calibration Spin
+///
+/// An integer loop that retires the same instructions for the same `iterations` on any machine.
 #[inline(never)]
 pub fn run_calibration_spin(iterations: u64) -> u64 {
     let mut accumulator = 0u64;
