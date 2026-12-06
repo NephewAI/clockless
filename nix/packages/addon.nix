@@ -1,3 +1,7 @@
+{ config, ... }:
+let
+  inherit (config) cargoWorkspace;
+in
 {
   perSystem =
     {
@@ -9,7 +13,7 @@
     let
       packageAddon =
         { arch, crates }:
-        pkgs.runCommand "instruction-counter-addon-${arch}"
+        pkgs.runCommand "${cargoWorkspace.name}-addon-${arch}-${cargoWorkspace.version}"
           {
             nativeBuildInputs = [
               pkgs.patchelf
@@ -20,7 +24,7 @@
           ''
             mkdir -p $out
             cp ${crates.workspaceMembers.instruction-counter-addon.build.lib}/lib/libinstruction_counter_addon.so \
-              $out/instruction-counter.linux-${arch}-gnu.node
+              $out/${cargoWorkspace.name}.linux-${arch}-gnu.node
             chmod u+w $out/*.node
             patchelf --remove-rpath $out/*.node
             # The old runpath string stays in .dynstr; blank every store path left in the binary.
@@ -28,7 +32,6 @@
               remove-references-to -t "$reference" $out/*.node
             done
           '';
-
     in
     {
       packages = {

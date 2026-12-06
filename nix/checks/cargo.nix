@@ -1,3 +1,7 @@
+{ config, ... }:
+let
+  inherit (config) cargoWorkspace;
+in
 {
   perSystem =
     {
@@ -18,8 +22,8 @@
 
         # crate2nix has no clippy support yet, so this one goes through cargo.
         clippy = rustPlatform.buildRustPackage {
-          pname = "instruction-counter-clippy";
-          version = "0.1.0";
+          pname = "${cargoWorkspace.name}-clippy";
+          inherit (cargoWorkspace) version;
           src = source.rust;
           cargoLock.lockFile = ../../Cargo.lock;
 

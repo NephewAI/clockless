@@ -35,12 +35,13 @@
           ./nix/dev/systems.nix
           ./nix/dev/toolchain.nix
           ./nix/dev/cargo-nix.nix
+          ./nix/dev/cargo-workspace.nix
           ./nix/packages/addon.nix
           ./nix/packages/npm-dist.nix
+          ./nix/packages/npm-package.nix
           ./nix/packages/test-pmu.nix
           ./nix/checks/cargo.nix
           ./nix/checks/linkage.nix
-          ./nix/checks/node-tests.nix
         ];
       }
     );

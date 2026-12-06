@@ -1,4 +1,7 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
+let
+  inherit (config) cargoWorkspace;
+in
 {
   perSystem =
     {
@@ -12,7 +15,7 @@
       source = import ../packages/source.nix { inherit lib; };
 
       generatedCargoNix = inputs.crate2nix.tools.${system}.generatedCargoNix {
-        name = "instruction-counter";
+        inherit (cargoWorkspace) name;
         src = source.rust;
       };
 

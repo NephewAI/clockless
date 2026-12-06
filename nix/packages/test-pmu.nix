@@ -1,3 +1,7 @@
+{ config, ... }:
+let
+  inherit (config) cargoWorkspace;
+in
 {
   perSystem =
     {
@@ -19,7 +23,7 @@
           name = "test-pmu";
           runtimeInputs = [ pkgs.nodejs_24 ];
           text = ''
-            export IC_ADDON_PATH=${config.packages.addon-x64}/instruction-counter.linux-x64-gnu.node
+            export IC_ADDON_PATH=${config.packages.addon-x64}/${cargoWorkspace.name}.linux-x64-gnu.node
             export IC_SPIN_PATH=${config.packages.spin}/bin/spin
             export IC_REQUIRE_PMU=1
             for suite in ${coreTests}/tests/*; do

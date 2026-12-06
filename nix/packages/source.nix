@@ -15,6 +15,9 @@
       ../../index.js
       ../../index.d.ts
       ../../package.json
+      ../../README.md
+      ../../LICENSE
+      ../../npm
       ../../test
     ];
   };

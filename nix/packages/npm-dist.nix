@@ -1,23 +1,25 @@
+{ config, ... }:
+let
+  inherit (config) cargoWorkspace;
+in
 {
   perSystem =
     { config, pkgs, ... }:
+    let
+      inherit (cargoWorkspace) name;
+    in
     {
-      packages.default = pkgs.runCommand "instruction-counter-npm-dist" { } ''
-        mkdir -p $out/instruction-counter
-        cp ${../../index.js} $out/instruction-counter/index.js
-        cp ${../../index.d.ts} $out/instruction-counter/index.d.ts
-        cp ${../../package.json} $out/instruction-counter/package.json
-        cp ${../../README.md} $out/instruction-counter/README.md
-        cp ${../../LICENSE} $out/instruction-counter/LICENSE
+      packages.default = pkgs.runCommand "${name}-npm-dist-${cargoWorkspace.version}" { } ''
+        mkdir -p $out
+        cp -r ${config.packages.npm-package} $out/${name}
 
         for arch in x64 arm64; do
-          mkdir -p $out/instruction-counter-linux-$arch-gnu
-          cp ${../../LICENSE} $out/instruction-counter-linux-$arch-gnu/LICENSE
+          mkdir -p $out/${name}-linux-$arch-gnu
+          cp ${../../LICENSE} $out/${name}-linux-$arch-gnu/LICENSE
+          cp ${../../npm}/linux-$arch-gnu/package.json $out/${name}-linux-$arch-gnu/package.json
         done
-        cp ${../../npm/linux-x64-gnu/package.json} $out/instruction-counter-linux-x64-gnu/package.json
-        cp ${../../npm/linux-arm64-gnu/package.json} $out/instruction-counter-linux-arm64-gnu/package.json
-        cp ${config.packages.addon-x64}/*.node $out/instruction-counter-linux-x64-gnu/
-        cp ${config.packages.addon-arm64}/*.node $out/instruction-counter-linux-arm64-gnu/
+        cp ${config.packages.addon-x64}/*.node $out/${name}-linux-x64-gnu/
+        cp ${config.packages.addon-arm64}/*.node $out/${name}-linux-arm64-gnu/
       '';
     };
 }
