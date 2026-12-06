@@ -27,7 +27,6 @@ in
       checks.linkage =
         pkgs.runCommand "${cargoWorkspace.name}-linkage-${cargoWorkspace.version}"
           {
-            # gum would drop its colours with no terminal attached.
             env.CLICOLOR_FORCE = "1";
           }
           ''

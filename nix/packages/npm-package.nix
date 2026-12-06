@@ -14,7 +14,6 @@ in
       source = import ./source.nix { inherit lib; };
     in
     {
-      # The main npm package, installed with `npm pack`; `npm test` runs the tests that need no PMU.
       packages.npm-package = pkgs.stdenvNoCC.mkDerivation {
         pname = cargoWorkspace.name;
         inherit (cargoWorkspace) version;
@@ -32,7 +31,6 @@ in
           IC_SKIP_PMU = "1";
         };
 
-        # Every package.json, and the optional dependencies, must match Cargo.toml's version.
         postPatch = ''
           jq --arg version "$version" '
             if .version == $version and all(.optionalDependencies // {} | .[]; . == $version)

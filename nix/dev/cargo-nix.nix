@@ -19,7 +19,6 @@ in
         src = source.rust;
       };
 
-      # crate2nix passes host pkgs for crates and buildPackages for proc-macros; both use our toolchain.
       buildRustCrateForPkgs =
         cratePkgs:
         cratePkgs.buildRustCrate.override {

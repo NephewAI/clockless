@@ -27,7 +27,6 @@ in
               $out/${cargoWorkspace.name}.linux-${arch}-gnu.node
             chmod u+w $out/*.node
             patchelf --remove-rpath $out/*.node
-            # The old runpath string stays in .dynstr; blank every store path left in the binary.
             for reference in $(grep -aoE "$NIX_STORE/[a-z0-9]{32}-[^/:]+" $out/*.node | sort -u); do
               remove-references-to -t "$reference" $out/*.node
             done

@@ -1,6 +1,3 @@
-# Fails if an addon needs a library outside glibc/libgcc, has an rpath, or needs a newer glibc.
-# Usage: linkage <max-glibc> <addon.node>...
-
 max_glibc=$1
 shift
 
