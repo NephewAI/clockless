@@ -7,7 +7,6 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-arrayvec.workspace = true
 libc.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

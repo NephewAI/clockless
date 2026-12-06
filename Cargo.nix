@@ -461,24 +461,6 @@ rec {
         ];
 
       };
-      "arrayvec" = rec {
-        crateName = "arrayvec";
-        version = "0.7.9";
-        edition = "2018";
-        readme = "README.md";
-        sha256 = "0pb7z6bfckqqrznj702y32wclzgi591h3bgk7jg3w4kfs07lm9j7";
-        authors = [ "bluss" ];
-        features = {
-          "borsh" = [ "dep:borsh" ];
-          "default" = [ "std" ];
-          "serde" = [ "dep:serde" ];
-          "zeroize" = [ "dep:zeroize" ];
-        };
-        resolvedDefaultFeatures = [
-          "default"
-          "std"
-        ];
-      };
       "autocfg" = rec {
         crateName = "autocfg";
         version = "1.5.1";
@@ -2119,10 +2101,6 @@ rec {
         };
         libName = "instruction_counter_core";
         dependencies = [
-          {
-            name = "arrayvec";
-            packageId = "arrayvec";
-          }
           {
             name = "libc";
             packageId = "libc";

@@ -1,7 +1,7 @@
 //! This module holds `CounterState`, the start, read and stop logic behind `InstructionCounter`,
 //! and `CounterPhase`, where a counter is between start and stop.
 
-use crate::{CounterError, CounterResult, SampleSource, SummedSample, TaskId, TaskSample};
+use crate::{CounterError, CounterResult, RawSample, SampleSource, SummedSample, TaskId};
 
 /// # Counter State
 ///
@@ -10,9 +10,9 @@ pub struct CounterState<S> {
     source: S,
     phase: CounterPhase,
     owner_thread: Option<TaskId>,
-    baseline: Vec<TaskSample>,
-    current: Vec<TaskSample>,
-    deltas: Vec<TaskSample>,
+    baseline: Vec<RawSample>,
+    current: Vec<RawSample>,
+    deltas: Vec<RawSample>,
 }
 
 impl<S: SampleSource> CounterState<S> {
@@ -35,7 +35,7 @@ impl<S: SampleSource> CounterState<S> {
     /// Takes the baseline. It's the last step, so nothing after it is counted.
     pub fn start_counting(&mut self, caller: TaskId) -> CounterResult<()> {
         self.check_owner(caller)?;
-        self.source.read_task_samples(&mut self.baseline)?;
+        self.source.read_thread_samples(&mut self.baseline)?;
         self.phase = CounterPhase::Running;
         Ok(())
     }
@@ -49,9 +49,9 @@ impl<S: SampleSource> CounterState<S> {
             CounterPhase::Idle => Err(CounterError::NotStarted),
             CounterPhase::Stopped(final_reading) => Ok(final_reading),
             CounterPhase::Running => {
-                self.source.read_task_samples(&mut self.current)?;
-                TaskSample::subtract_every_task(&self.current, &self.baseline, &mut self.deltas)?;
-                SummedSample::sum_tasks(&self.deltas)
+                self.source.read_thread_samples(&mut self.current)?;
+                RawSample::subtract_every_thread(&self.current, &self.baseline, &mut self.deltas)?;
+                SummedSample::sum_threads(&self.deltas)
             }
         }
     }

@@ -23,14 +23,10 @@ pub mod perf_event;
 pub use counter_error::{CounterError, CounterResult, describe_errno};
 pub use instruction_counter::{
     InstructionCounter,
+    counter_samples::{MAX_SAFE_NUMBER, RawSample, SummedSample, convert_to_safe_number},
     counter_state::{CounterPhase, CounterState},
     counter_target::CounterTarget,
     sample_source::{OpenedEvents, SampleSource},
-    summed_sample::{
-        MAX_SAFE_NUMBER, SummedSample, convert_to_safe_number,
-        raw_sample::RawSample,
-        task_sample::{MAX_CORE_PMUS, TaskSample},
-    },
     thread_set_opener::{
         MAX_OPEN_ATTEMPTS, ThreadSetOpener,
         event_opener::{EventOpener, PerfEventOpener},

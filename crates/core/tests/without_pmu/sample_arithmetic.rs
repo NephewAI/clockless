@@ -1,73 +1,60 @@
-//! Properties of the sample arithmetic: subtracting baselines, summing threads, multiplexing.
+//! Properties of the sample arithmetic: merging PMUs, subtracting baselines, summing threads,
+//! and spotting multiplexing.
 
 use std::time::Duration;
 
 use eyre::Result;
 use instruction_counter_core::{
-    CounterError, MAX_CORE_PMUS, MAX_SAFE_NUMBER, RawSample, SummedSample, TaskSample,
-    convert_to_safe_number,
+    CounterError, MAX_SAFE_NUMBER, RawSample, SummedSample, convert_to_safe_number,
 };
 use proptest::{collection::vec, prelude::*, property_test};
 
-fn any_raw_sample() -> impl Strategy<Value = RawSample> {
-    (0u64..1 << 40, 0u64..1 << 40, 0u64..1 << 40).prop_map(|(value, time_enabled, time_running)| {
-        RawSample {
-            value,
-            time_enabled: Duration::from_nanos(time_enabled),
-            time_running: Duration::from_nanos(time_running),
-        }
-    })
-}
-
-fn clean_raw_sample() -> impl Strategy<Value = RawSample> {
-    (0u64..1 << 40, 0u64..1 << 40).prop_map(|(value, time)| RawSample {
+fn build_sample(value: u64, enabled: u64, running: u64) -> RawSample {
+    RawSample {
         value,
-        time_enabled: Duration::from_nanos(time),
-        time_running: Duration::from_nanos(time),
-    })
+        time_enabled: Duration::from_nanos(enabled),
+        time_running: Duration::from_nanos(running),
+    }
 }
 
-fn any_task_sample() -> impl Strategy<Value = TaskSample> {
-    vec(any_raw_sample(), 1..=MAX_CORE_PMUS).prop_map(|samples| TaskSample::from_samples(&samples))
+fn any_sample() -> impl Strategy<Value = RawSample> {
+    (0u64..1 << 40, 0u64..1 << 40, 0u64..1 << 40)
+        .prop_map(|(value, enabled, running)| build_sample(value, enabled, running))
 }
 
-fn any_task_samples() -> impl Strategy<Value = Vec<TaskSample>> {
-    vec(any_task_sample(), 0..16)
+fn clean_sample() -> impl Strategy<Value = RawSample> {
+    (0u64..1 << 40, 0u64..1 << 40).prop_map(|(value, time)| build_sample(value, time, time))
 }
 
-fn add_task_samples(left: &TaskSample, right: &TaskSample) -> TaskSample {
-    let samples: Vec<RawSample> = left
-        .list_samples()
-        .iter()
-        .zip(right.list_samples())
-        .map(|(a, b)| RawSample {
-            value: a.value + b.value,
-            time_enabled: a.time_enabled + b.time_enabled,
-            time_running: a.time_running + b.time_running,
-        })
-        .collect();
-    TaskSample::from_samples(&samples)
+fn any_threads() -> impl Strategy<Value = Vec<RawSample>> {
+    vec(any_sample(), 0..16)
 }
 
-/// Three snapshots of the same threads where each only grows: `a <= b <= c`.
-fn growing_snapshots() -> impl Strategy<Value = [Vec<TaskSample>; 3]> {
-    (1usize..=MAX_CORE_PMUS)
-        .prop_flat_map(|pmus| {
-            let task = move || {
-                vec(any_raw_sample(), pmus).prop_map(|samples| TaskSample::from_samples(&samples))
-            };
-            (vec(task(), 0..8), vec(task(), 8), vec(task(), 8))
-        })
+fn add_samples(left: &RawSample, right: &RawSample) -> RawSample {
+    RawSample {
+        value: left.value + right.value,
+        time_enabled: left.time_enabled + right.time_enabled,
+        time_running: left.time_running + right.time_running,
+    }
+}
+
+/// Three snapshots of the same threads where each only grows: `start <= middle <= end`.
+fn growing_snapshots() -> impl Strategy<Value = [Vec<RawSample>; 3]> {
+    (
+        vec(any_sample(), 0..8),
+        vec(any_sample(), 8),
+        vec(any_sample(), 8),
+    )
         .prop_map(|(start, first_step, second_step)| {
             let middle: Vec<_> = start
                 .iter()
                 .zip(&first_step)
-                .map(|(a, b)| add_task_samples(a, b))
+                .map(|(a, b)| add_samples(a, b))
                 .collect();
             let end: Vec<_> = middle
                 .iter()
                 .zip(&second_step)
-                .map(|(a, b)| add_task_samples(a, b))
+                .map(|(a, b)| add_samples(a, b))
                 .collect();
             [start, middle, end]
         })
@@ -75,42 +62,40 @@ fn growing_snapshots() -> impl Strategy<Value = [Vec<TaskSample>; 3]> {
 
 #[property_test]
 fn sums_the_same_in_any_order(
-    #[strategy = any_task_samples()] mut tasks: Vec<TaskSample>,
+    #[strategy = any_threads()] mut threads: Vec<RawSample>,
     rotation: usize,
 ) {
-    let forward = SummedSample::sum_tasks(&tasks)?;
-    let len = tasks.len().max(1);
-    tasks.rotate_left(rotation % len);
-    tasks.reverse();
-    prop_assert_eq!(forward, SummedSample::sum_tasks(&tasks)?);
+    let forward = SummedSample::sum_threads(&threads)?;
+    let len = threads.len().max(1);
+    threads.rotate_left(rotation % len);
+    threads.reverse();
+    prop_assert_eq!(forward, SummedSample::sum_threads(&threads)?);
 }
 
 #[property_test]
-fn sums_each_field_across_threads(#[strategy = any_task_samples()] tasks: Vec<TaskSample>) {
-    let summed = SummedSample::sum_tasks(&tasks)?;
-    let samples = || tasks.iter().flat_map(TaskSample::list_samples);
-
-    prop_assert_eq!(summed.instructions, samples().map(|s| s.value).sum::<u64>());
+fn sums_each_field_across_threads(#[strategy = any_threads()] threads: Vec<RawSample>) {
+    let summed = SummedSample::sum_threads(&threads)?;
     prop_assert_eq!(
-        summed.time_running,
-        samples().map(|s| s.time_running).sum::<Duration>()
+        summed.instructions,
+        threads.iter().map(|s| s.value).sum::<u64>()
     );
     prop_assert_eq!(
         summed.time_enabled,
-        tasks
-            .iter()
-            .map(TaskSample::read_enabled_time)
-            .sum::<Duration>()
+        threads.iter().map(|s| s.time_enabled).sum::<Duration>()
+    );
+    prop_assert_eq!(
+        summed.time_running,
+        threads.iter().map(|s| s.time_running).sum::<Duration>()
     );
 }
 
 #[property_test]
 fn never_shrinks_when_a_thread_is_added(
-    #[strategy = any_task_samples()] tasks: Vec<TaskSample>,
-    #[strategy = any_task_sample()] extra: TaskSample,
+    #[strategy = any_threads()] threads: Vec<RawSample>,
+    #[strategy = any_sample()] extra: RawSample,
 ) {
-    let before = SummedSample::sum_tasks(&tasks)?;
-    let after = SummedSample::sum_tasks(&[tasks, vec![extra]].concat())?;
+    let before = SummedSample::sum_threads(&threads)?;
+    let after = SummedSample::sum_threads(&[threads, vec![extra]].concat())?;
 
     prop_assert!(after.instructions >= before.instructions);
     prop_assert!(after.time_enabled >= before.time_enabled);
@@ -120,103 +105,125 @@ fn never_shrinks_when_a_thread_is_added(
 
 #[property_test]
 fn reports_overflow_instead_of_wrapping(#[strategy = 1u64..] value: u64) {
-    let huge = TaskSample::from_samples(&[RawSample {
-        value: u64::MAX,
-        ..RawSample::default()
-    }]);
-    let small = TaskSample::from_samples(&[RawSample {
-        value,
-        ..RawSample::default()
-    }]);
-
+    let huge = build_sample(u64::MAX, 0, 0);
+    let small = build_sample(value, 0, 0);
     prop_assert!(matches!(
-        SummedSample::sum_tasks(&[huge, small]),
+        SummedSample::sum_threads(&[huge, small]),
         Err(CounterError::SampleOverflow)
     ));
 }
 
 #[property_test]
 fn flags_the_sum_when_any_thread_is_multiplexed(
-    #[strategy = any_task_samples()] tasks: Vec<TaskSample>,
+    #[strategy = any_threads()] threads: Vec<RawSample>,
 ) {
-    let summed = SummedSample::sum_tasks(&tasks)?;
+    let summed = SummedSample::sum_threads(&threads)?;
     prop_assert_eq!(
         summed.multiplexed,
-        tasks.iter().any(TaskSample::is_multiplexed)
+        threads.iter().any(RawSample::is_multiplexed)
     );
 }
 
 #[property_test]
-fn flags_a_generic_thread_when_running_differs_from_enabled(
-    #[strategy = any_raw_sample()] sample: RawSample,
-) {
-    let task = TaskSample::from_samples(&[sample]);
+fn flags_a_thread_when_running_differs_from_enabled(#[strategy = any_sample()] sample: RawSample) {
     prop_assert_eq!(
-        task.is_multiplexed(),
+        sample.is_multiplexed(),
         sample.time_running != sample.time_enabled
     );
 }
 
 #[property_test]
-fn flags_a_hybrid_thread_when_core_types_dont_cover_enabled_time(
-    #[strategy = 0u64..1 << 40] enabled: u64,
-    #[strategy = 0u64..1 << 40] core_share: u64,
-    #[strategy = 0u64..1 << 20] slack: u64,
+fn leaves_clean_threads_unflagged(
+    #[strategy = vec(clean_sample(), 1..16)] threads: Vec<RawSample>,
 ) {
-    let on_core = core_share.min(enabled);
-    let task = TaskSample::from_samples(&[
-        RawSample {
-            value: 1,
-            time_enabled: Duration::from_nanos(enabled),
-            time_running: Duration::from_nanos(on_core),
-        },
-        RawSample {
-            value: 1,
-            time_enabled: Duration::from_nanos(enabled),
-            time_running: Duration::from_nanos(enabled - on_core + slack),
-        },
-    ]);
-    prop_assert_eq!(task.is_multiplexed(), slack != 0);
-}
-
-#[property_test]
-fn leaves_clean_samples_unflagged(
-    #[strategy = vec(clean_raw_sample(), 1..16)] samples: Vec<RawSample>,
-) {
-    let tasks: Vec<_> = samples
-        .iter()
-        .map(|sample| TaskSample::from_samples(&[*sample]))
-        .collect();
-    let summed = SummedSample::sum_tasks(&tasks)?;
-
+    let summed = SummedSample::sum_threads(&threads)?;
     prop_assert!(!summed.multiplexed);
     prop_assert_eq!(summed.time_enabled, summed.time_running);
 }
 
 #[property_test]
-fn subtracts_additively(#[strategy = growing_snapshots()] snapshots: [Vec<TaskSample>; 3]) {
+fn merges_hybrid_pmus_cleanly_only_when_core_types_cover_enabled_time(
+    #[strategy = 0u64..1 << 40] enabled: u64,
+    #[strategy = 0u64..1 << 40] core_share: u64,
+    #[strategy = 0u64..1 << 20] slack: u64,
+) {
+    let on_core = core_share.min(enabled);
+    let performance = build_sample(1, enabled, on_core);
+    let efficiency = build_sample(1, enabled, enabled - on_core + slack);
+
+    let merged = performance.merge_pmu_sample(&efficiency)?;
+    prop_assert_eq!(merged.is_multiplexed(), slack != 0);
+}
+
+#[property_test]
+fn merges_by_adding_values_and_running_and_sharing_enabled(
+    #[strategy = any_sample()] one: RawSample,
+    #[strategy = any_sample()] other: RawSample,
+) {
+    let merged = one.merge_pmu_sample(&other)?;
+    prop_assert_eq!(merged.value, one.value + other.value);
+    prop_assert_eq!(merged.time_running, one.time_running + other.time_running);
+    prop_assert_eq!(
+        merged.time_enabled,
+        one.time_enabled.max(other.time_enabled)
+    );
+}
+
+#[property_test]
+fn merges_before_or_after_subtracting_alike(
+    #[strategy = (any_sample(), 0u64..1 << 40)] first: (RawSample, u64),
+    #[strategy = (any_sample(), 0u64..1 << 40)] second: (RawSample, u64),
+    #[strategy = 0u64..1 << 40] shared_enabled: u64,
+    #[strategy = 0u64..1 << 40] enabled_growth: u64,
+) {
+    let with_enabled = |sample: RawSample, enabled: u64| RawSample {
+        time_enabled: Duration::from_nanos(enabled),
+        ..sample
+    };
+    let grow = |sample: RawSample, extra: u64| RawSample {
+        value: sample.value + extra,
+        time_enabled: sample.time_enabled + Duration::from_nanos(enabled_growth),
+        time_running: sample.time_running + Duration::from_nanos(extra),
+    };
+    let before = [
+        with_enabled(first.0, shared_enabled),
+        with_enabled(second.0, shared_enabled),
+    ];
+    let after = [grow(before[0], first.1), grow(before[1], second.1)];
+
+    let merged_first = after[0]
+        .merge_pmu_sample(&after[1])?
+        .subtract(&before[0].merge_pmu_sample(&before[1])?)?;
+    let subtracted_first = after[0]
+        .subtract(&before[0])?
+        .merge_pmu_sample(&after[1].subtract(&before[1])?)?;
+    prop_assert_eq!(merged_first, subtracted_first);
+}
+
+#[property_test]
+fn subtracts_additively(#[strategy = growing_snapshots()] snapshots: [Vec<RawSample>; 3]) {
     let [start, middle, end] = snapshots;
-    let delta = |later: &[TaskSample], earlier: &[TaskSample]| {
+    let delta = |later: &[RawSample], earlier: &[RawSample]| {
         let mut deltas = Vec::new();
-        TaskSample::subtract_every_task(later, earlier, &mut deltas).map(|()| deltas)
+        RawSample::subtract_every_thread(later, earlier, &mut deltas).map(|()| deltas)
     };
 
     let whole = delta(&end, &start)?;
     let joined: Vec<_> = delta(&middle, &start)?
         .iter()
         .zip(&delta(&end, &middle)?)
-        .map(|(a, b)| add_task_samples(a, b))
+        .map(|(a, b)| add_samples(a, b))
         .collect();
     prop_assert_eq!(whole, joined);
 }
 
 #[property_test]
 fn rejects_a_baseline_from_the_future(
-    #[strategy = growing_snapshots()] snapshots: [Vec<TaskSample>; 3],
+    #[strategy = growing_snapshots()] snapshots: [Vec<RawSample>; 3],
 ) {
     let [start, middle, _] = snapshots;
     let mut deltas = Vec::new();
-    let result = TaskSample::subtract_every_task(&start, &middle, &mut deltas);
+    let result = RawSample::subtract_every_thread(&start, &middle, &mut deltas);
 
     if start == middle {
         prop_assert!(result.is_ok());
@@ -227,11 +234,11 @@ fn rejects_a_baseline_from_the_future(
 
 #[property_test]
 fn rejects_readings_of_different_threads(
-    #[strategy = vec(any_task_sample(), 1..8)] tasks: Vec<TaskSample>,
+    #[strategy = vec(any_sample(), 1..8)] threads: Vec<RawSample>,
 ) {
     let mut deltas = Vec::new();
     prop_assert!(matches!(
-        TaskSample::subtract_every_task(&tasks, &tasks[1..], &mut deltas),
+        RawSample::subtract_every_thread(&threads, &threads[1..], &mut deltas),
         Err(CounterError::SampleShapeMismatch)
     ));
 }

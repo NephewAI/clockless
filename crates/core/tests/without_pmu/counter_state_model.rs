@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use instruction_counter_core::{
-    CounterError, CounterResult, CounterState, RawSample, SampleSource, TaskId, TaskSample,
+    CounterError, CounterResult, CounterState, RawSample, SampleSource, TaskId,
 };
 use proptest::{collection::vec, prelude::*, property_test};
 
@@ -19,14 +19,14 @@ struct SteppingSource {
 }
 
 impl SampleSource for SteppingSource {
-    fn read_task_samples(&mut self, into: &mut Vec<TaskSample>) -> CounterResult<()> {
+    fn read_thread_samples(&mut self, into: &mut Vec<RawSample>) -> CounterResult<()> {
         self.total += self.step;
         into.clear();
-        into.push(TaskSample::from_samples(&[RawSample {
+        into.push(RawSample {
             value: self.total,
             time_enabled: Duration::from_nanos(self.total),
             time_running: Duration::from_nanos(self.total),
-        }]));
+        });
         Ok(())
     }
 }

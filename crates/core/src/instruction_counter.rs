@@ -1,9 +1,9 @@
 //! This module holds `InstructionCounter`, the crate's main type, and the pieces it is built from.
 
+pub mod counter_samples;
 pub mod counter_state;
 pub mod counter_target;
 pub mod sample_source;
-pub mod summed_sample;
 pub mod thread_set_opener;
 
 use tracing::debug;

@@ -2,18 +2,18 @@
 //! `OpenedEvents`, the real source backed by open perf counters.
 
 use crate::{
-    CorePmuSet, CounterResult, CounterTarget, InheritMode, MAX_CORE_PMUS, PerfEventOpener,
-    ProcThreadLister, RawSample, TaskId, TaskSample, ThreadEvents, ThreadSetOpener,
+    CorePmuSet, CounterResult, CounterTarget, InheritMode, PerfEventOpener, ProcThreadLister,
+    RawSample, TaskId, ThreadEvents, ThreadSetOpener,
 };
 
 /// # Sample Source
 ///
-/// Produces one `TaskSample` per counted thread.
+/// Produces one `RawSample` per counted thread.
 pub trait SampleSource {
-    /// # Read Task Samples
+    /// # Read Thread Samples
     ///
     /// Overwrites `into` with one sample per thread, in a stable order.
-    fn read_task_samples(&mut self, into: &mut Vec<TaskSample>) -> CounterResult<()>;
+    fn read_thread_samples(&mut self, into: &mut Vec<RawSample>) -> CounterResult<()>;
 }
 
 /// # Opened Events
@@ -53,15 +53,15 @@ impl OpenedEvents {
 }
 
 impl SampleSource for OpenedEvents {
-    fn read_task_samples(&mut self, into: &mut Vec<TaskSample>) -> CounterResult<()> {
+    /// Merges each thread's reads across its core PMUs into one sample.
+    fn read_thread_samples(&mut self, into: &mut Vec<RawSample>) -> CounterResult<()> {
         into.clear();
-        let mut raw = [RawSample::default(); MAX_CORE_PMUS];
-
         for thread in &self.threads {
-            for (slot, descriptor) in raw.iter_mut().zip(&thread.descriptors) {
-                *slot = descriptor.read_sample()?;
+            let mut merged = RawSample::default();
+            for descriptor in &thread.descriptors {
+                merged = merged.merge_pmu_sample(&descriptor.read_sample()?)?;
             }
-            into.push(TaskSample::from_samples(&raw[..thread.descriptors.len()]));
+            into.push(merged);
         }
         Ok(())
     }
