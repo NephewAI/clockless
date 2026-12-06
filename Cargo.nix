@@ -143,21 +143,6 @@ rec {
       # File a bug if you depend on any for non-debug work!
       debug = internal.debugCrate { inherit packageId; };
     };
-    "instruction-counter-spin" = rec {
-      packageId = "instruction-counter-spin";
-      build = internal.buildRustCrateWithFeatures {
-        packageId = "instruction-counter-spin";
-      };
-      # The test executables, not run. Overridable like `build`.
-      buildTests = internal.buildRustCrateWithFeatures {
-        packageId = "instruction-counter-spin";
-        buildTests = true;
-      };
-
-      # Debug support which might change between releases.
-      # File a bug if you depend on any for non-debug work!
-      debug = internal.debugCrate { inherit packageId; };
-    };
   };
 
   # A derivation that joins the outputs of all workspace members together.
@@ -1347,6 +1332,13 @@ rec {
         crateName = "instruction-counter-core";
         version = "0.1.0";
         edition = "2024";
+        crateBin = [
+          {
+            name = "spin";
+            path = "src/bin/spin.rs";
+            requiredFeatures = [ ];
+          }
+        ];
         localCrate = {
           relativePath = "/crates/core";
           src = localCratesSrc "/crates/core";
@@ -1368,35 +1360,6 @@ rec {
           {
             name = "proptest";
             packageId = "proptest";
-          }
-        ];
-
-      };
-      "instruction-counter-spin" = rec {
-        crateName = "instruction-counter-spin";
-        version = "0.1.0";
-        edition = "2024";
-        crateBin = [
-          {
-            name = "spin";
-            path = "src/main.rs";
-            requiredFeatures = [ ];
-          }
-        ];
-        localCrate = {
-          relativePath = "/crates/spin";
-          src = localCratesSrc "/crates/spin";
-        };
-        # The source with the default filter. With `localCratesFileset`, the
-        # crate is built from `internal.filesetLocalCrateSrc` instead.
-        src = lib.cleanSourceWith {
-          filter = sourceFilter;
-          src = localCrate.src;
-        };
-        dependencies = [
-          {
-            name = "instruction-counter-core";
-            packageId = "instruction-counter-core";
           }
         ];
 
@@ -3392,7 +3355,6 @@ rec {
     workspaceMemberIds = [
       "instruction-counter-addon"
       "instruction-counter-core"
-      "instruction-counter-spin"
     ];
 
     # The cargo profiles of the workspace with the settings of the

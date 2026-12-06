@@ -44,7 +44,7 @@ in
           crates = cargoNixArm64;
         };
 
-        spin = cargoNix.workspaceMembers.instruction-counter-spin.build;
+        spin = cargoNix.workspaceMembers.instruction-counter-core.build;
       };
     };
 }
