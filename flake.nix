@@ -38,7 +38,6 @@
           ./nix/packages/addon.nix
           ./nix/packages/npm-dist.nix
           ./nix/packages/test-pmu.nix
-          ./nix/checks/is-formatted.nix
           ./nix/checks/cargo.nix
           ./nix/checks/linkage.nix
           ./nix/checks/node-tests.nix

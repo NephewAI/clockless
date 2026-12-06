@@ -5,7 +5,6 @@
   perSystem = {
     treefmt = {
       projectRootFile = "flake.nix";
-      flakeCheck = false;
 
       programs = {
         biome = {
