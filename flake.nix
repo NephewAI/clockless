@@ -30,20 +30,21 @@
       { ... }:
       {
         imports = [
-          ./nix/dev/devshell.nix
+          ./nix/project/supported-systems.nix
+          ./nix/project/workspace-metadata.nix
+          ./nix/project/source-filesets.nix
+          ./nix/rust/rust-toolchain.nix
+          ./nix/rust/wild-linker.nix
+          ./nix/rust/crate-graph.nix
+          ./nix/dev/dev-shell.nix
           ./nix/dev/formatter.nix
-          ./nix/dev/systems.nix
-          ./nix/dev/toolchain.nix
-          ./nix/dev/wild.nix
-          ./nix/dev/cargo-nix.nix
-          ./nix/dev/cargo-workspace.nix
-          ./nix/dev/sources.nix
-          ./nix/packages/addon.nix
-          ./nix/packages/npm-dist.nix
+          ./nix/packages/native-addons.nix
+          ./nix/packages/spin-target.nix
           ./nix/packages/npm-package.nix
-          ./nix/packages/test-pmu.nix
-          ./nix/checks/cargo.nix
-          ./nix/checks/linkage.nix
+          ./nix/packages/npm-dist.nix
+          ./nix/packages/pmu-test-runner.nix
+          ./nix/checks/rust-checks.nix
+          ./nix/checks/linkage-check.nix
         ];
       }
     );

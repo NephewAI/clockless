@@ -23,7 +23,7 @@
   "main": "index.js",
   "types": "index.d.ts",
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*/*.test.mjs"
   },
   "optionalDependencies": {
     "instruction-counter-linux-arm64-gnu": "0.1.0",

@@ -2094,8 +2094,8 @@ rec {
         edition = "2024";
         crateBin = [
           {
-            name = "spin";
-            path = "src/bin/spin.rs";
+            name = "spin-target";
+            path = "src/bin/spin-target.rs";
             requiredFeatures = [ ];
           }
         ];
