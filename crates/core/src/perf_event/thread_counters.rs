@@ -1,28 +1,28 @@
-//! This module holds `ThreadEvents`: one thread's counters, one per core PMU.
+//! This module holds `ThreadCounters`: one thread's counters, one per core PMU.
 
-use crate::{CorePmuSet, CounterResult, EventDescriptor, EventRequest, InheritMode, TaskId};
+use crate::{CorePmuSet, CounterRequest, CounterResult, InheritMode, PerfCounter, TaskId};
 
-/// # Thread Events
+/// # Thread Counters
 ///
 /// One thread's counters, one per core PMU. Dropping it closes them.
 #[derive(Debug)]
-pub struct ThreadEvents {
+pub struct ThreadCounters {
     /// The thread they count.
     pub thread: TaskId,
     /// One counter per core PMU.
-    pub descriptors: Vec<EventDescriptor>,
+    pub counters: Vec<PerfCounter>,
 }
 
-impl ThreadEvents {
-    /// # Open Thread Events
+impl ThreadCounters {
+    /// # Open Thread Counters
     ///
     /// Opens a counter on every PMU in `pmus` for `thread`.
     pub fn open(thread: TaskId, pmus: &CorePmuSet, inherit: InheritMode) -> CounterResult<Self> {
-        let descriptors = pmus
+        let counters = pmus
             .list_pmus()
             .iter()
             .map(|&pmu| {
-                EventDescriptor::open(&EventRequest {
+                PerfCounter::open(&CounterRequest {
                     task: thread,
                     pmu,
                     inherit,
@@ -30,9 +30,6 @@ impl ThreadEvents {
             })
             .collect::<CounterResult<_>>()?;
 
-        Ok(Self {
-            thread,
-            descriptors,
-        })
+        Ok(Self { thread, counters })
     }
 }

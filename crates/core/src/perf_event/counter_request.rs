@@ -1,13 +1,13 @@
-//! This module holds `EventRequest`, what one counter counts, and `InheritMode`, which tasks
+//! This module holds `CounterRequest`, what one counter counts, and `InheritMode`, which tasks
 //! created later it also counts.
 
 use crate::{CorePmu, TaskId};
 
-/// # Event Request
+/// # Counter Request
 ///
 /// What to count: user-space instructions of one task on one core PMU.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EventRequest {
+pub struct CounterRequest {
     /// The thread to count.
     pub task: TaskId,
     /// The core PMU to count on.

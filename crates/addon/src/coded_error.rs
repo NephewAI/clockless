@@ -11,14 +11,14 @@ const ERROR_PREFIX: &str = "instruction-counter";
 /// A `CounterError` coded by where it happened; the detail is the error and its OS cause.
 pub fn convert_counter_error(error: CounterError) -> Error {
     let code = match error {
-        CounterError::EventOpenFailed { .. }
+        CounterError::CounterOpenFailed { .. }
         | CounterError::ThreadListFailed { .. }
         | CounterError::NoSuchProcess(_)
         | CounterError::UnstableThreadSet { .. } => "open-failed",
         CounterError::NotStarted => "not-started",
         CounterError::WrongThread { .. } => "wrong-thread",
         CounterError::PrecisionLoss(_) => "precision",
-        CounterError::EventReadFailed(_)
+        CounterError::CounterReadFailed(_)
         | CounterError::SampleOverflow
         | CounterError::SampleWentBackwards
         | CounterError::SampleShapeMismatch => "read-failed",

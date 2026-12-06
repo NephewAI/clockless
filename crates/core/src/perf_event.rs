@@ -1,11 +1,11 @@
-//! This module holds `EventDescriptor`, one open `perf_event_open` counter, and the kernel-facing
+//! This module holds `PerfCounter`, one open `perf_event_open` counter, and the kernel-facing
 //! pieces around it: what to open, the attribute struct, thread ids and the CPU's PMUs.
 
 pub mod core_pmu;
+pub mod counter_request;
 pub mod event_attributes;
-pub mod event_request;
 pub mod task_id;
-pub mod thread_events;
+pub mod thread_counters;
 
 use std::{
     io,
@@ -14,23 +14,23 @@ use std::{
     time::Duration,
 };
 
-use crate::{CounterError, CounterResult, EventRequest, PerfEventAttributes, RawSample};
+use crate::{CounterError, CounterRequest, CounterResult, PerfEventAttributes, RawSample};
 
 const PERF_FLAG_FD_CLOEXEC: libc::c_ulong = 1 << 3;
 
-/// # Event Descriptor
+/// # Perf Counter
 ///
 /// An open counter. It counts from the moment it opens, and closes when dropped.
 #[derive(Debug)]
-pub struct EventDescriptor {
+pub struct PerfCounter {
     fd: OwnedFd,
 }
 
-impl EventDescriptor {
-    /// # Open Event Descriptor
+impl PerfCounter {
+    /// # Open Perf Counter
     ///
     /// Opens a counter for `request`.
-    pub fn open(request: &EventRequest) -> CounterResult<Self> {
+    pub fn open(request: &CounterRequest) -> CounterResult<Self> {
         let attributes = PerfEventAttributes::build(request);
         let fd = unsafe {
             libc::syscall(
@@ -43,7 +43,7 @@ impl EventDescriptor {
             )
         };
         if fd < 0 {
-            return Err(CounterError::EventOpenFailed {
+            return Err(CounterError::CounterOpenFailed {
                 thread: request.task,
                 source: io::Error::last_os_error(),
             });
@@ -63,10 +63,10 @@ impl EventDescriptor {
         let read = unsafe { libc::read(self.fd.as_raw_fd(), words.as_mut_ptr().cast(), size) };
 
         if read < 0 {
-            return Err(CounterError::EventReadFailed(io::Error::last_os_error()));
+            return Err(CounterError::CounterReadFailed(io::Error::last_os_error()));
         }
         if read as usize != size {
-            return Err(CounterError::EventReadFailed(
+            return Err(CounterError::CounterReadFailed(
                 io::ErrorKind::UnexpectedEof.into(),
             ));
         }

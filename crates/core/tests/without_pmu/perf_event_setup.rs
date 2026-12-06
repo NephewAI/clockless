@@ -4,7 +4,7 @@ use std::{fs, path::PathBuf};
 
 use eyre::Result;
 use instruction_counter_core::{
-    CorePmu, CorePmuSet, EventRequest, InheritMode, PerfEventAttributes, TaskId, attribute_flags,
+    CorePmu, CorePmuSet, CounterRequest, InheritMode, PerfEventAttributes, TaskId, attribute_flags,
 };
 
 fn create_devices_dir(label: &str, pmus: &[(&str, &str)]) -> Result<PathBuf> {
@@ -21,7 +21,7 @@ fn create_devices_dir(label: &str, pmus: &[(&str, &str)]) -> Result<PathBuf> {
 }
 
 fn build_flags(pmu: CorePmu, inherit: InheritMode) -> u64 {
-    PerfEventAttributes::build(&EventRequest {
+    PerfEventAttributes::build(&CounterRequest {
         task: TaskId(0),
         pmu,
         inherit,
@@ -94,7 +94,7 @@ fn sets_the_inherit_flags_for_each_mode() {
 #[test]
 fn puts_the_hybrid_pmu_type_in_the_config() {
     let config = |pmu| {
-        PerfEventAttributes::build(&EventRequest {
+        PerfEventAttributes::build(&CounterRequest {
             task: TaskId(0),
             pmu,
             inherit: InheritMode::Disabled,

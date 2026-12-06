@@ -3,5 +3,5 @@
 
 mod counter_state_model;
 mod perf_event_setup;
+mod process_threads;
 mod sample_arithmetic;
-mod thread_set_opening;

@@ -26,18 +26,14 @@ pub use instruction_counter::{
     counter_samples::{MAX_SAFE_NUMBER, RawSample, SummedSample, convert_to_safe_number},
     counter_state::{CounterPhase, CounterState},
     counter_target::CounterTarget,
-    sample_source::{OpenedEvents, SampleSource},
-    thread_set_opener::{
-        MAX_OPEN_ATTEMPTS, ThreadSetOpener,
-        event_opener::{EventOpener, PerfEventOpener},
-        thread_lister::{ProcThreadLister, ThreadLister},
-    },
+    process_threads::{MAX_OPEN_ATTEMPTS, list_proc_threads, open_every_thread},
+    sample_source::{OpenedCounters, SampleSource},
 };
 pub use perf_event::{
-    EventDescriptor,
+    PerfCounter,
     core_pmu::{CorePmu, CorePmuSet},
+    counter_request::{CounterRequest, InheritMode},
     event_attributes::{PerfEventAttributes, attribute_flags},
-    event_request::{EventRequest, InheritMode},
     task_id::TaskId,
-    thread_events::ThreadEvents,
+    thread_counters::ThreadCounters,
 };

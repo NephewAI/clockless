@@ -3,13 +3,13 @@
 pub mod counter_samples;
 pub mod counter_state;
 pub mod counter_target;
+pub mod process_threads;
 pub mod sample_source;
-pub mod thread_set_opener;
 
 use tracing::debug;
 
 use crate::{
-    CorePmuSet, CounterResult, CounterState, CounterTarget, OpenedEvents, SummedSample, TaskId,
+    CorePmuSet, CounterResult, CounterState, CounterTarget, OpenedCounters, SummedSample, TaskId,
 };
 
 /// # Instruction Counter
@@ -17,7 +17,7 @@ use crate::{
 /// Counts user-space instructions for a target. Counting runs from `new`, `start` takes the
 /// baseline, and dropping the counter closes its fds.
 pub struct InstructionCounter {
-    state: CounterState<OpenedEvents>,
+    state: CounterState<OpenedCounters>,
 }
 
 impl InstructionCounter {
@@ -26,7 +26,7 @@ impl InstructionCounter {
     /// Opens counters for `target` on every core PMU.
     pub fn new(target: CounterTarget) -> CounterResult<Self> {
         let pmus = CorePmuSet::detect_system();
-        let events = OpenedEvents::open(target, &pmus).inspect_err(|error| {
+        let events = OpenedCounters::open(target, &pmus).inspect_err(|error| {
             debug!(scope = ?target, %error, "counter failed to open");
         })?;
         debug!(scope = ?target, threads = events.count_threads(), hybrid = pmus.is_hybrid(), "counter opened");

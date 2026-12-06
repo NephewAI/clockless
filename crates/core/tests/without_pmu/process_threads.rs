@@ -9,8 +9,7 @@ use std::{
 
 use eyre::Result;
 use instruction_counter_core::{
-    CounterError, CounterResult, EventOpener, ProcThreadLister, TaskId, ThreadLister,
-    ThreadSetOpener,
+    CounterError, CounterResult, TaskId, list_proc_threads, open_every_thread,
 };
 use proptest::{collection::vec, prelude::*, property_test};
 
@@ -101,17 +100,14 @@ impl SimulatedProcess {
 
 type SharedProcess = Rc<RefCell<SimulatedProcess>>;
 
-struct SimulatedLister(SharedProcess);
-
-impl ThreadLister for SimulatedLister {
-    fn list_threads(&mut self, _process: TaskId) -> io::Result<Vec<TaskId>> {
-        let mut process = self.0.borrow_mut();
-        process.apply_next_mutation();
-        if process.threads.is_empty() {
-            return Err(io::Error::from_raw_os_error(libc::ENOENT));
-        }
-        Ok(process.threads.keys().map(|&tid| TaskId(tid)).collect())
+/// Lists the simulated process's threads, after it takes its next step.
+fn list_simulated_threads(shared: &SharedProcess) -> io::Result<Vec<TaskId>> {
+    let mut process = shared.borrow_mut();
+    process.apply_next_mutation();
+    if process.threads.is_empty() {
+        return Err(io::Error::from_raw_os_error(libc::ENOENT));
     }
+    Ok(process.threads.keys().map(|&tid| TaskId(tid)).collect())
 }
 
 /// Dropping it closes the counter, like closing the fd.
@@ -126,30 +122,25 @@ impl Drop for SimulatedHandle {
     }
 }
 
-struct SimulatedOpener(SharedProcess);
+/// Opens one simulated thread's counter, after the process takes its next step.
+fn open_simulated_thread(shared: &SharedProcess, thread: TaskId) -> CounterResult<SimulatedHandle> {
+    let mut process = shared.borrow_mut();
+    process.apply_next_mutation();
 
-impl EventOpener for SimulatedOpener {
-    type ThreadHandle = SimulatedHandle;
+    let Some(carried) = process.threads.get_mut(&thread.0) else {
+        return Err(CounterError::CounterOpenFailed {
+            thread,
+            source: io::Error::from_raw_os_error(libc::ESRCH),
+        });
+    };
+    let already_counted = carried.replace(thread.0).is_some();
+    process.double_counted |= already_counted;
+    process.live_handles += 1;
 
-    fn open_thread_events(&mut self, thread: TaskId) -> CounterResult<SimulatedHandle> {
-        let mut process = self.0.borrow_mut();
-        process.apply_next_mutation();
-
-        let Some(carried) = process.threads.get_mut(&thread.0) else {
-            return Err(CounterError::EventOpenFailed {
-                thread,
-                source: io::Error::from_raw_os_error(libc::ESRCH),
-            });
-        };
-        let already_counted = carried.replace(thread.0).is_some();
-        process.double_counted |= already_counted;
-        process.live_handles += 1;
-
-        Ok(SimulatedHandle {
-            process: Rc::clone(&self.0),
-            root: thread.0,
-        })
-    }
+    Ok(SimulatedHandle {
+        process: Rc::clone(shared),
+        root: thread.0,
+    })
 }
 
 fn any_mutation() -> impl Strategy<Value = ProcessMutation> {
@@ -161,11 +152,11 @@ fn any_mutation() -> impl Strategy<Value = ProcessMutation> {
 }
 
 fn open_simulated(process: &SharedProcess) -> CounterResult<Vec<SimulatedHandle>> {
-    ThreadSetOpener {
-        lister: SimulatedLister(Rc::clone(process)),
-        opener: SimulatedOpener(Rc::clone(process)),
-    }
-    .open_every_thread(TaskId(100))
+    open_every_thread(
+        TaskId(100),
+        |_| list_simulated_threads(process),
+        |thread| open_simulated_thread(process, thread),
+    )
 }
 
 #[property_test]
@@ -208,7 +199,7 @@ fn reports_a_missing_process() {
 
 #[test]
 fn lists_this_process_and_its_thread() -> Result<()> {
-    let threads = ProcThreadLister.list_threads(TaskId::read_current_process())?;
+    let threads = list_proc_threads(TaskId::read_current_process())?;
     assert!(threads.contains(&TaskId::read_current_thread()));
     Ok(())
 }

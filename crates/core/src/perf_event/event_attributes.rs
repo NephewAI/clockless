@@ -3,7 +3,7 @@
 
 use std::mem::size_of;
 
-use crate::{CorePmu, EventRequest, InheritMode};
+use crate::{CorePmu, CounterRequest, InheritMode};
 
 const PERF_TYPE_HARDWARE: u32 = 0;
 const PERF_COUNT_HW_INSTRUCTIONS: u64 = 1;
@@ -45,7 +45,7 @@ impl PerfEventAttributes {
     /// # Build Attributes
     ///
     /// The attributes for `request`. Kernel, hypervisor and guest code are always excluded.
-    pub fn build(request: &EventRequest) -> Self {
+    pub fn build(request: &CounterRequest) -> Self {
         use attribute_flags::*;
 
         let config = match request.pmu {

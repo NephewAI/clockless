@@ -13,7 +13,7 @@ use crate::TaskId;
 pub enum CounterError {
     /// The kernel refused to open a counter.
     #[error("perf_event_open failed for thread {thread}")]
-    EventOpenFailed {
+    CounterOpenFailed {
         /// The thread the counter was for.
         thread: TaskId,
         /// The errno it failed with.
@@ -22,7 +22,7 @@ pub enum CounterError {
 
     /// `read()` on an open counter failed.
     #[error("reading a counter failed")]
-    EventReadFailed(#[source] io::Error),
+    CounterReadFailed(#[source] io::Error),
 
     /// `/proc/<pid>/task` could not be listed.
     #[error("listing the threads of process {process} failed")]
@@ -87,8 +87,8 @@ impl CounterError {
     /// The OS error number behind this error, if there is one.
     pub fn read_errno(&self) -> Option<i32> {
         match self {
-            Self::EventOpenFailed { source, .. }
-            | Self::EventReadFailed(source)
+            Self::CounterOpenFailed { source, .. }
+            | Self::CounterReadFailed(source)
             | Self::ThreadListFailed { source, .. } => source.raw_os_error(),
             Self::NoSuchProcess(_) => Some(libc::ESRCH),
             _ => None,
