@@ -1,5 +1,7 @@
 //! Properties of the sample arithmetic: subtracting baselines, summing threads, multiplexing.
 
+use std::time::Duration;
+
 use eyre::Result;
 use instruction_counter_core::{
     CounterError, MAX_CORE_PMUS, MAX_SAFE_NUMBER, RawSample, SummedSample, TaskSample,
@@ -11,8 +13,8 @@ fn any_raw_sample() -> impl Strategy<Value = RawSample> {
     (0u64..1 << 40, 0u64..1 << 40, 0u64..1 << 40).prop_map(|(value, time_enabled, time_running)| {
         RawSample {
             value,
-            time_enabled,
-            time_running,
+            time_enabled: Duration::from_nanos(time_enabled),
+            time_running: Duration::from_nanos(time_running),
         }
     })
 }
@@ -20,8 +22,8 @@ fn any_raw_sample() -> impl Strategy<Value = RawSample> {
 fn clean_raw_sample() -> impl Strategy<Value = RawSample> {
     (0u64..1 << 40, 0u64..1 << 40).prop_map(|(value, time)| RawSample {
         value,
-        time_enabled: time,
-        time_running: time,
+        time_enabled: Duration::from_nanos(time),
+        time_running: Duration::from_nanos(time),
     })
 }
 
@@ -91,11 +93,14 @@ fn sums_each_field_across_threads(#[strategy = any_task_samples()] tasks: Vec<Ta
     prop_assert_eq!(summed.instructions, samples().map(|s| s.value).sum::<u64>());
     prop_assert_eq!(
         summed.time_running,
-        samples().map(|s| s.time_running).sum::<u64>()
+        samples().map(|s| s.time_running).sum::<Duration>()
     );
     prop_assert_eq!(
         summed.time_enabled,
-        tasks.iter().map(TaskSample::read_enabled_time).sum::<u64>()
+        tasks
+            .iter()
+            .map(TaskSample::read_enabled_time)
+            .sum::<Duration>()
     );
 }
 
@@ -162,13 +167,13 @@ fn flags_a_hybrid_thread_when_core_types_dont_cover_enabled_time(
     let task = TaskSample::from_samples(&[
         RawSample {
             value: 1,
-            time_enabled: enabled,
-            time_running: on_core,
+            time_enabled: Duration::from_nanos(enabled),
+            time_running: Duration::from_nanos(on_core),
         },
         RawSample {
             value: 1,
-            time_enabled: enabled,
-            time_running: enabled - on_core + slack,
+            time_enabled: Duration::from_nanos(enabled),
+            time_running: Duration::from_nanos(enabled - on_core + slack),
         },
     ]);
     prop_assert_eq!(task.is_multiplexed(), slack != 0);
@@ -235,12 +240,12 @@ fn rejects_readings_of_different_threads(
 fn converts_exactly_up_to_two_to_the_53(value: u64) {
     match convert_to_safe_number(value) {
         Ok(number) => {
-            prop_assert!(value <= MAX_SAFE_NUMBER);
+            prop_assert!(u128::from(value) <= MAX_SAFE_NUMBER);
             prop_assert_eq!(number as u64, value);
         }
         Err(CounterError::PrecisionLoss(lost)) => {
-            prop_assert!(value > MAX_SAFE_NUMBER);
-            prop_assert_eq!(lost, value);
+            prop_assert!(u128::from(value) > MAX_SAFE_NUMBER);
+            prop_assert_eq!(lost, u128::from(value));
         }
         Err(other) => prop_assert!(false, "unexpected error {other}"),
     }

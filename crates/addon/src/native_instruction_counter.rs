@@ -92,11 +92,11 @@ pub struct JsCounterReading {
 
 impl JsCounterReading {
     fn convert(reading: &SummedSample) -> Result<Self> {
-        let convert = |value| convert_to_safe_number(value).map_err(convert_counter_error);
+        let convert = |value: u128| convert_to_safe_number(value).map_err(convert_counter_error);
         Ok(Self {
-            instructions: convert(reading.instructions)?,
-            time_enabled_ns: convert(reading.time_enabled)?,
-            time_running_ns: convert(reading.time_running)?,
+            instructions: convert(reading.instructions.into())?,
+            time_enabled_ns: convert(reading.time_enabled.as_nanos())?,
+            time_running_ns: convert(reading.time_running.as_nanos())?,
             multiplexed: reading.multiplexed,
         })
     }

@@ -4,10 +4,12 @@
 pub mod raw_sample;
 pub mod task_sample;
 
+use std::time::Duration;
+
 use crate::{CounterError, CounterResult, TaskSample};
 
 /// The largest integer a JavaScript number holds exactly, 2^53.
-pub const MAX_SAFE_NUMBER: u64 = 1 << 53;
+pub const MAX_SAFE_NUMBER: u128 = 1 << 53;
 
 /// # Summed Sample
 ///
@@ -16,10 +18,10 @@ pub const MAX_SAFE_NUMBER: u64 = 1 << 53;
 pub struct SummedSample {
     /// Instructions counted.
     pub instructions: u64,
-    /// Nanoseconds counted threads were enabled.
-    pub time_enabled: u64,
-    /// Nanoseconds counted threads had a hardware counter. Equals `time_enabled` when clean.
-    pub time_running: u64,
+    /// How long counted threads were enabled.
+    pub time_enabled: Duration,
+    /// How long counted threads had a hardware counter. Equals `time_enabled` when clean.
+    pub time_running: Duration,
     /// Whether any thread was multiplexed, so `instructions` is incomplete.
     pub multiplexed: bool,
 }
@@ -29,14 +31,22 @@ impl SummedSample {
     ///
     /// Adds up every thread's samples.
     pub fn sum_tasks(tasks: &[TaskSample]) -> CounterResult<Self> {
-        let add =
-            |total: u64, value: u64| total.checked_add(value).ok_or(CounterError::SampleOverflow);
+        let overflow = || CounterError::SampleOverflow;
 
         tasks.iter().try_fold(Self::default(), |summed, task| {
             Ok(Self {
-                instructions: add(summed.instructions, task.sum_values()?)?,
-                time_enabled: add(summed.time_enabled, task.read_enabled_time())?,
-                time_running: add(summed.time_running, task.sum_running_time()?)?,
+                instructions: summed
+                    .instructions
+                    .checked_add(task.sum_values()?)
+                    .ok_or_else(overflow)?,
+                time_enabled: summed
+                    .time_enabled
+                    .checked_add(task.read_enabled_time())
+                    .ok_or_else(overflow)?,
+                time_running: summed
+                    .time_running
+                    .checked_add(task.sum_running_time()?)
+                    .ok_or_else(overflow)?,
                 multiplexed: summed.multiplexed || task.is_multiplexed(),
             })
         })
@@ -45,8 +55,10 @@ impl SummedSample {
 
 /// # Convert To Safe Number
 ///
-/// `value` as a JavaScript number, or an error if it would lose precision.
-pub fn convert_to_safe_number(value: u64) -> CounterResult<f64> {
+/// `value` as a JavaScript number, or an error if it would lose precision. Takes instruction
+/// counts and `Duration::as_nanos()` alike.
+pub fn convert_to_safe_number(value: impl Into<u128>) -> CounterResult<f64> {
+    let value = value.into();
     if value > MAX_SAFE_NUMBER {
         return Err(CounterError::PrecisionLoss(value));
     }

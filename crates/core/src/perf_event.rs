@@ -11,6 +11,7 @@ use std::{
     io,
     mem::size_of,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
+    time::Duration,
 };
 
 use crate::{CounterError, CounterResult, EventRequest, PerfEventAttributes, RawSample};
@@ -72,8 +73,8 @@ impl EventDescriptor {
 
         Ok(RawSample {
             value: words[0],
-            time_enabled: words[1],
-            time_running: words[2],
+            time_enabled: Duration::from_nanos(words[1]),
+            time_running: Duration::from_nanos(words[2]),
         })
     }
 }

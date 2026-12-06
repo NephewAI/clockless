@@ -1,5 +1,7 @@
 //! The start, read and stop state machine, checked against a reference model.
 
+use std::time::Duration;
+
 use instruction_counter_core::{
     CounterError, CounterResult, CounterState, RawSample, SampleSource, TaskId, TaskSample,
 };
@@ -22,8 +24,8 @@ impl SampleSource for SteppingSource {
         into.clear();
         into.push(TaskSample::from_samples(&[RawSample {
             value: self.total,
-            time_enabled: self.total,
-            time_running: self.total,
+            time_enabled: Duration::from_nanos(self.total),
+            time_running: Duration::from_nanos(self.total),
         }]));
         Ok(())
     }

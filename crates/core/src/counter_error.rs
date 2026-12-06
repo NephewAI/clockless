@@ -75,7 +75,7 @@ pub enum CounterError {
 
     /// A value is too large to be an exact JavaScript number.
     #[error("{0} exceeds 2^53, the largest exact JavaScript number")]
-    PrecisionLoss(u64),
+    PrecisionLoss(u128),
 }
 
 /// Result alias for errors from this crate.

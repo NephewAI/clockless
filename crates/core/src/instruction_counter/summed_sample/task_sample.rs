@@ -1,6 +1,8 @@
 //! This module holds `TaskSample`: one thread's samples, one per core PMU, and the arithmetic
 //! on them: subtracting a baseline, summing PMUs, and spotting multiplexing.
 
+use std::time::Duration;
+
 use arrayvec::ArrayVec;
 
 use crate::{CounterError, CounterResult, RawSample};
@@ -76,25 +78,35 @@ impl TaskSample {
     ///
     /// Instructions counted across every PMU.
     pub fn sum_values(&self) -> CounterResult<u64> {
-        Self::sum_checked(self.samples.iter().map(|sample| sample.value))
+        self.samples.iter().try_fold(0u64, |total, sample| {
+            total
+                .checked_add(sample.value)
+                .ok_or(CounterError::SampleOverflow)
+        })
     }
 
     /// # Sum Running Time
     ///
-    /// Nanoseconds any PMU was counting.
-    pub fn sum_running_time(&self) -> CounterResult<u64> {
-        Self::sum_checked(self.samples.iter().map(|sample| sample.time_running))
+    /// How long any PMU was counting.
+    pub fn sum_running_time(&self) -> CounterResult<Duration> {
+        self.samples
+            .iter()
+            .try_fold(Duration::ZERO, |total, sample| {
+                total
+                    .checked_add(sample.time_running)
+                    .ok_or(CounterError::SampleOverflow)
+            })
     }
 
     /// # Read Enabled Time
     ///
-    /// Nanoseconds the thread's counters were enabled; every PMU's counter is enabled together.
-    pub fn read_enabled_time(&self) -> u64 {
+    /// How long the thread's counters were enabled; every PMU's counter is enabled together.
+    pub fn read_enabled_time(&self) -> Duration {
         self.samples
             .iter()
             .map(|sample| sample.time_enabled)
             .max()
-            .unwrap_or(0)
+            .unwrap_or_default()
     }
 
     /// # List Samples
@@ -102,11 +114,5 @@ impl TaskSample {
     /// The per-PMU samples.
     pub fn list_samples(&self) -> &[RawSample] {
         &self.samples
-    }
-
-    fn sum_checked(mut values: impl Iterator<Item = u64>) -> CounterResult<u64> {
-        values.try_fold(0u64, |total, value| {
-            total.checked_add(value).ok_or(CounterError::SampleOverflow)
-        })
     }
 }
