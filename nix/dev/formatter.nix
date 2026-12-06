@@ -3,7 +3,12 @@
   imports = [ inputs.treefmt-nix.flakeModule ];
 
   perSystem =
-    { lib, pkgs, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       treefmt = {
         projectRootFile = "flake.nix";
@@ -20,13 +25,11 @@
 
         settings.formatter.oxlint = {
           command = lib.getExe pkgs.oxlint;
-          options = [ "--fix" ];
-          includes = [
-            "*.js"
-            "*.mjs"
-            "*.cjs"
-            "*.ts"
+          options = [
+            "--fix"
+            "--no-error-on-unmatched-pattern"
           ];
+          inherit (config.treefmt.programs.oxfmt) includes;
         };
       };
     };
