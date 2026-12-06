@@ -247,16 +247,13 @@ impl CapabilityReport {
     }
 
     fn record_probe_counts(context: &mut ProbeContext, mut counter: InstructionCounter) {
-        if counter.start().is_err() {
-            context.probe_count = Some(0);
-            return;
-        }
-
-        run_calibration_spin(PROBE_ITERATIONS);
-        if let Ok(reading) = counter.stop() {
-            context.probe_count = Some(reading.instructions);
-            context.probe_enabled = Some(reading.time_enabled);
-            context.probe_running = Some(reading.time_running);
+        match counter.measure(|| run_calibration_spin(PROBE_ITERATIONS)) {
+            Ok((_, reading)) => {
+                context.probe_count = Some(reading.instructions);
+                context.probe_enabled = Some(reading.time_enabled);
+                context.probe_running = Some(reading.time_running);
+            }
+            Err(_) => context.probe_count = Some(0),
         }
     }
 }

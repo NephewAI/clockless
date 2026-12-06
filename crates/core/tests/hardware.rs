@@ -14,9 +14,10 @@ fn open_thread_counter() -> InstructionCounter {
 }
 
 fn count_spin(counter: &mut InstructionCounter, iterations: u64) -> SummedSample {
-    counter.start().unwrap();
-    run_calibration_spin(iterations);
-    counter.stop().unwrap()
+    let (_, reading) = counter
+        .measure(|| run_calibration_spin(iterations))
+        .unwrap();
+    reading
 }
 
 fn assert_clean(reading: &SummedSample) {
@@ -78,11 +79,9 @@ fn counts_threads_spawned_after_opening_the_process() {
     .unwrap();
     let solo = count_spin(&mut open_thread_counter(), 5_000_000).instructions;
 
-    counter.start().unwrap();
-    std::thread::spawn(|| run_calibration_spin(5_000_000))
-        .join()
+    let (_, reading) = counter
+        .measure(|| std::thread::spawn(|| run_calibration_spin(5_000_000)).join())
         .unwrap();
-    let reading = counter.stop().unwrap();
 
     assert_clean(&reading);
     assert!(

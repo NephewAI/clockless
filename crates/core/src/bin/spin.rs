@@ -46,7 +46,6 @@ fn main() {
 }
 
 fn run(arguments: SpinArguments) -> Result<(), SpinError> {
-    // Blocked before announcing the pid, so an early signal waits instead of killing us.
     let start_signal = SigSet::from(START_SIGNAL);
     start_signal.thread_block()?;
 
@@ -58,9 +57,7 @@ fn run(arguments: SpinArguments) -> Result<(), SpinError> {
     );
     start_signal.wait()?;
 
-    counter.start()?;
-    run_calibration_spin(arguments.iterations);
-    let reading = counter.stop()?;
+    let (_, reading) = counter.measure(|| run_calibration_spin(arguments.iterations))?;
 
     info!(
         instructions = reading.instructions,
