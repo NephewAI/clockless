@@ -28,25 +28,35 @@ export function readSpinPath() {
   return path;
 }
 
-/** Spawns the spin helper and resolves once it prints its pid. */
+/** Spawns the spin helper and resolves with its pid once it logs that it is ready. */
 export function spawnSpin(iterations) {
   const child = spawn(readSpinPath(), [String(iterations)], { stdio: ["pipe", "pipe", "inherit"] });
   const lines = createInterface({ input: child.stdout });
-  const output = [];
+  const events = [];
   const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
   const ready = new Promise((resolve, reject) => {
     lines.on("line", (line) => {
-      output.push(line);
-      if (line.startsWith("ready ")) resolve(Number(line.split(" ")[1]));
+      const event = JSON.parse(line);
+      events.push(event);
+      if (event.message === "ready") resolve(event.pid);
     });
     child.on("error", reject);
   });
-  return { child, ready, exited, output };
+  return { child, ready, exited, events };
 }
 
-export function readOwnCount(output) {
-  const line = output.find((entry) => entry.startsWith("own "));
-  return Number(line.split(" ")[1]);
+/** Parses spin's JSON log lines. */
+export function parseSpinEvents(stdout) {
+  return stdout
+    .toString()
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+}
+
+/** The instruction count spin logged for its own spin. */
+export function readOwnCount(events) {
+  return events.find((event) => event.message === "counted").instructions;
 }
 
 export function measureSpread(values) {

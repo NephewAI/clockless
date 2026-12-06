@@ -14,7 +14,7 @@ test("matches an attached process's own count within 0.1%", needsPmu, async () =
   spin.child.stdin.end("\n");
   assert.equal(await spin.exited, 0);
   const reading = counter.stop();
-  const own = readOwnCount(spin.output);
+  const own = readOwnCount(spin.events);
   assert.equal(reading.multiplexed, false);
   assert.ok(reading.instructions >= own, `attached ${reading.instructions} < own ${own}`);
   assert.ok(

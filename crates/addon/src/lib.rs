@@ -3,18 +3,33 @@
 use instruction_counter_core::calibration;
 use instruction_counter_core::classify::describe_errno;
 use instruction_counter_core::counter::{
-    CounterState, CounterStateError, CounterTarget, OpenedEventSet,
+    CounterOpenFailure, CounterStateError, CounterTarget, InstructionCounter,
 };
 use instruction_counter_core::event::{InheritMode, TaskId};
-use instruction_counter_core::probe::{
-    CounterOpenFailure, open_instruction_counter, probe_capability,
-};
+use instruction_counter_core::probe::probe_capability;
 use instruction_counter_core::reading::{SummedSample, convert_to_safe_number};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
+use std::sync::Once;
+use tracing_subscriber::EnvFilter;
 
 /// Errors cross into JS as `instruction-counter:<code>:<errno>:<detail>`.
 const ERROR_PREFIX: &str = "instruction-counter";
+
+/// Logging is off unless this names a tracing filter, e.g. `instruction_counter_core=debug`.
+const LOG_FILTER_VARIABLE: &str = "INSTRUCTION_COUNTER_LOG";
+
+fn install_log_subscriber() {
+    static INSTALL: Once = Once::new();
+    INSTALL.call_once(|| {
+        if let Ok(filter) = EnvFilter::try_from_env(LOG_FILTER_VARIABLE) {
+            let _ = tracing_subscriber::fmt()
+                .with_env_filter(filter)
+                .with_writer(std::io::stderr)
+                .try_init();
+        }
+    });
+}
 
 fn build_coded_error(code: &str, errno: Option<i32>, detail: &str) -> Error {
     let errno = errno.map_or("", describe_errno);
@@ -46,49 +61,51 @@ pub struct JsCapabilityReport {
     pub hybrid: bool,
 }
 
+/// JS can't rely on GC to close fds, so `closeCounter` drops the counter early.
 #[napi]
 pub struct NativeInstructionCounter {
-    state: CounterState<OpenedEventSet>,
+    counter: Option<InstructionCounter>,
 }
 
 #[napi]
 impl NativeInstructionCounter {
     #[napi]
     pub fn start_counting(&mut self) -> Result<()> {
-        let caller = TaskId::read_current_thread();
-        self.state
-            .start_counting(caller)
-            .map_err(convert_state_error)
+        self.borrow_counter()?.start().map_err(convert_state_error)
     }
 
     #[napi]
     pub fn read_delta(&mut self) -> Result<JsCounterReading> {
-        let caller = TaskId::read_current_thread();
-        let reading = self.state.read_delta(caller).map_err(convert_state_error)?;
+        let reading = self.borrow_counter()?.read().map_err(convert_state_error)?;
         convert_reading(&reading)
     }
 
     #[napi]
     pub fn stop_counting(&mut self) -> Result<JsCounterReading> {
-        let caller = TaskId::read_current_thread();
-        let reading = self
-            .state
-            .stop_counting(caller)
-            .map_err(convert_state_error)?;
+        let reading = self.borrow_counter()?.stop().map_err(convert_state_error)?;
         convert_reading(&reading)
     }
 
     #[napi]
     pub fn close_counter(&mut self) {
-        self.state.close_counter();
+        self.counter = None;
+    }
+
+    fn borrow_counter(&mut self) -> Result<&mut InstructionCounter> {
+        self.counter
+            .as_mut()
+            .ok_or_else(|| build_coded_error("closed", None, "the counter is closed"))
     }
 }
 
 #[napi]
 pub fn open_native_counter(scope: JsCounterScope) -> Result<NativeInstructionCounter> {
+    install_log_subscriber();
     let target = parse_counter_target(&scope)?;
-    let state = open_instruction_counter(target).map_err(convert_open_failure)?;
-    Ok(NativeInstructionCounter { state })
+    let counter = InstructionCounter::new(target).map_err(convert_open_failure)?;
+    Ok(NativeInstructionCounter {
+        counter: Some(counter),
+    })
 }
 
 fn parse_counter_target(scope: &JsCounterScope) -> Result<CounterTarget> {
@@ -134,9 +151,6 @@ fn convert_state_error(error: CounterStateError) -> Error {
         CounterStateError::NotStarted => {
             build_coded_error("not-started", None, "call start() first")
         }
-        CounterStateError::AlreadyClosed => {
-            build_coded_error("closed", None, "the counter is closed")
-        }
         CounterStateError::WrongThread { owner, caller } => build_coded_error(
             "wrong-thread",
             None,
@@ -167,6 +181,7 @@ fn convert_reading(reading: &SummedSample) -> Result<JsCounterReading> {
 
 #[napi]
 pub fn check_native_capability() -> JsCapabilityReport {
+    install_log_subscriber();
     let outcome = probe_capability();
     JsCapabilityReport {
         available: outcome.reason.is_none(),

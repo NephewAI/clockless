@@ -11,6 +11,7 @@ use crate::event::{
     EventDescriptor, EventRequest, InheritMode, OpenFailure, TaskId, open_instruction_event,
 };
 use crate::pmu::CorePmuSet;
+use tracing::{debug, warn};
 
 pub const MAX_OPEN_ATTEMPTS: usize = 64;
 
@@ -85,21 +86,47 @@ pub fn open_stable_task_set<L: TaskLister, O: EventOpener>(
     lister: &mut L,
     opener: &mut O,
 ) -> Result<Vec<O::OpenedEvents>, TaskSetError> {
-    for _ in 0..MAX_OPEN_ATTEMPTS {
+    for attempt in 1..=MAX_OPEN_ATTEMPTS {
         let listed = list_sorted_tasks(process, lister)?;
         let (opened_ids, opened) = open_listed_tasks(&listed, opener)?;
         if opened.is_empty() {
             return Err(TaskSetError::NoSuchProcess);
         }
         let relisted = match list_sorted_tasks(process, lister) {
-            Err(TaskSetError::NoSuchProcess) => return Ok(opened),
+            Err(TaskSetError::NoSuchProcess) => {
+                debug!(
+                    pid = process.0,
+                    attempt,
+                    threads = opened.len(),
+                    "process exited after opening"
+                );
+                return Ok(opened);
+            }
             other => other?,
         };
         if relisted.iter().all(|t| opened_ids.binary_search(t).is_ok()) {
+            debug!(
+                pid = process.0,
+                attempt,
+                threads = opened.len(),
+                "opened every thread"
+            );
             return Ok(opened);
         }
+        debug!(
+            pid = process.0,
+            attempt,
+            listed = listed.len(),
+            relisted = relisted.len(),
+            "threads appeared while opening; retrying"
+        );
         drop(opened);
     }
+    warn!(
+        pid = process.0,
+        attempts = MAX_OPEN_ATTEMPTS,
+        "threads kept appearing; giving up"
+    );
     Err(TaskSetError::UnstableTaskSet)
 }
 

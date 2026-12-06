@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 
-import { counterApi, needsPmu, readSpinPath } from "./helpers.mjs";
+import { counterApi, needsPmu, parseSpinEvents, readOwnCount, readSpinPath } from "./helpers.mjs";
 
 const { openCounter, runCalibrationSpin } = counterApi;
 const indexPath = new URL("../index.js", import.meta.url).pathname;
@@ -53,7 +53,7 @@ function countChildSpin(children) {
   const result = spawnSync(readSpinPath(), [String(SPIN_ITERATIONS)], { input: "\n" });
   const reading = counter.stop();
   assert.equal(result.status, 0);
-  const own = Number(result.stdout.toString().match(/own (\d+)/)[1]);
+  const own = readOwnCount(parseSpinEvents(result.stdout));
   return { counted: reading.instructions, own };
 }
 

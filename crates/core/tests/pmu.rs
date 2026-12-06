@@ -1,24 +1,23 @@
 //! Tests that need a working PMU; run with `--include-ignored`.
 
 use instruction_counter_core::calibration::run_calibration_spin;
-use instruction_counter_core::counter::{CounterState, CounterTarget, OpenedEventSet};
+use instruction_counter_core::counter::{CounterTarget, InstructionCounter};
 use instruction_counter_core::event::{InheritMode, TaskId};
-use instruction_counter_core::probe::{open_instruction_counter, probe_capability};
+use instruction_counter_core::probe::probe_capability;
 use instruction_counter_core::reading::SummedSample;
 use proptest::prelude::*;
 
 /// Allowed deviation from a perfectly affine count, in instructions.
 const AFFINE_TOLERANCE: i128 = 64;
 
-fn open_thread_counter() -> CounterState<OpenedEventSet> {
-    open_instruction_counter(CounterTarget::CurrentThread).expect("thread counter opens")
+fn open_thread_counter() -> InstructionCounter {
+    InstructionCounter::new(CounterTarget::CurrentThread).expect("thread counter opens")
 }
 
-fn count_spin(counter: &mut CounterState<OpenedEventSet>, iterations: u64) -> SummedSample {
-    let thread = TaskId::read_current_thread();
-    counter.start_counting(thread).unwrap();
+fn count_spin(counter: &mut InstructionCounter, iterations: u64) -> SummedSample {
+    counter.start().unwrap();
     run_calibration_spin(iterations);
-    counter.stop_counting(thread).unwrap()
+    counter.stop().unwrap()
 }
 
 fn assert_clean(reading: &SummedSample) {
@@ -71,21 +70,18 @@ fn repeats_the_same_spin_exactly() {
 #[test]
 #[ignore = "needs a PMU"]
 fn counts_threads_spawned_after_opening_the_process() {
-    let process = TaskId::read_current_process();
-    let mut counter = open_instruction_counter(CounterTarget::Process {
-        process,
+    let mut counter = InstructionCounter::new(CounterTarget::Process {
+        process: TaskId::read_current_process(),
         inherit: InheritMode::ThreadsOnly,
     })
     .unwrap();
-    let mut thread_counter = open_thread_counter();
-    let me = TaskId::read_current_thread();
-    let solo = count_spin(&mut thread_counter, 5_000_000).instructions;
+    let solo = count_spin(&mut open_thread_counter(), 5_000_000).instructions;
 
-    counter.start_counting(me).unwrap();
+    counter.start().unwrap();
     std::thread::spawn(|| run_calibration_spin(5_000_000))
         .join()
         .unwrap();
-    let reading = counter.stop_counting(me).unwrap();
+    let reading = counter.stop().unwrap();
     assert_clean(&reading);
     assert!(
         reading.instructions >= solo,
