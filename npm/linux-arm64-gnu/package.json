@@ -7,7 +7,6 @@
     "type": "git",
     "url": "git+https://github.com/NephewAI/instruction-counter.git"
   },
-  "main": "instruction-counter.linux-arm64-gnu.node",
   "files": [
     "instruction-counter.linux-arm64-gnu.node"
   ],
@@ -20,6 +19,7 @@
   "libc": [
     "glibc"
   ],
+  "main": "instruction-counter.linux-arm64-gnu.node",
   "engines": {
     "node": ">=20"
   }

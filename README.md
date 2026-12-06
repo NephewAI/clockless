@@ -12,26 +12,26 @@ On macOS, Windows and other platforms the package installs cleanly and
 ## Usage
 
 ```js
-const { checkCapability, openCounter } = require("instruction-counter")
+const { checkCapability, openCounter } = require("instruction-counter");
 
-const capability = checkCapability()
+const capability = checkCapability();
 if (!capability.available) {
-  console.log(`no instruction counts: ${capability.reason} (${capability.detail})`)
+  console.log(`no instruction counts: ${capability.reason} (${capability.detail})`);
 } else {
-  using counter = openCounter({ scope: "thread" })
-  counter.start()
-  doWork()
-  const { instructions } = counter.stop()
+  using counter = openCounter({ scope: "thread" });
+  counter.start();
+  doWork();
+  const { instructions } = counter.stop();
 }
 ```
 
 ### Scopes
 
-| Scope                                 | Counts                                                                  |
-| :------------------------------------ | :---------------------------------------------------------------------- |
-| `{ scope: "thread" }`                 | The calling thread only. Use the counter from that thread.              |
-| `{ scope: "process" }`                | Every thread of this process, including threads created later.          |
-| `{ scope: "pid", pid }`               | Every thread of another process (same user), until `close()`.           |
+| Scope                   | Counts                                                         |
+| :---------------------- | :------------------------------------------------------------- |
+| `{ scope: "thread" }`   | The calling thread only. Use the counter from that thread.     |
+| `{ scope: "process" }`  | Every thread of this process, including threads created later. |
+| `{ scope: "pid", pid }` | Every thread of another process (same user), until `close()`.  |
 
 `process` and `pid` take `children` (default `true`): also count processes forked after the
 counter opened. `children: false` follows new threads only.
@@ -59,15 +59,15 @@ type). A thread with more open counters than the PMU has (often 4–6) gets mult
 
 `checkCapability()` opens a counter, counts a fixed loop, and caches the result.
 
-| `reason`         | Meaning                                                                    |
-| :--------------- | :------------------------------------------------------------------------- |
-| `not-linux`      | Not Linux. Use wall clock instead.                                         |
-| `addon-missing`  | No prebuilt binary for this platform, or it failed to load (see `detail`). |
-| `no-pmu`         | No usable hardware PMU, e.g. a VM or container without a virtual PMU.      |
-| `paranoid`       | `kernel.perf_event_paranoid` is above 2.                                   |
-| `seccomp`        | A seccomp filter blocks `perf_event_open` (Docker's default profile does). |
-| `permission`     | Denied for another reason (LSM, capabilities).                             |
-| `multiplexed`    | The probe counter was multiplexed: something else holds the PMU.           |
+| `reason`        | Meaning                                                                    |
+| :-------------- | :------------------------------------------------------------------------- |
+| `not-linux`     | Not Linux. Use wall clock instead.                                         |
+| `addon-missing` | No prebuilt binary for this platform, or it failed to load (see `detail`). |
+| `no-pmu`        | No usable hardware PMU, e.g. a VM or container without a virtual PMU.      |
+| `paranoid`      | `kernel.perf_event_paranoid` is above 2.                                   |
+| `seccomp`       | A seccomp filter blocks `perf_event_open` (Docker's default profile does). |
+| `permission`    | Denied for another reason (LSM, capabilities).                             |
+| `multiplexed`   | The probe counter was multiplexed: something else holds the PMU.           |
 
 `openCounter` throws `CounterOpenError` with the same reasons, plus `no-such-process` for a
 pid that is gone.

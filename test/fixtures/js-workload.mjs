@@ -1,22 +1,22 @@
 // Fixed JS work counted in-thread; prints the instruction count.
-import { createRequire } from "node:module"
+import { createRequire } from "node:module";
 
-const { openCounter } = createRequire(import.meta.url)("../../index.js")
+const { openCounter } = createRequire(import.meta.url)("../../index.js");
 
 function runFixedWorkload() {
-  const records = []
+  const records = [];
   for (let index = 0; index < 20_000; index++) {
-    records.push({ id: index, name: `record-${index}`, tags: [index % 7, index % 11] })
+    records.push({ id: index, name: `record-${index}`, tags: [index % 7, index % 11] });
   }
-  const encoded = JSON.stringify(records)
-  const decoded = JSON.parse(encoded)
-  let checksum = 0
+  const encoded = JSON.stringify(records);
+  const decoded = JSON.parse(encoded);
+  let checksum = 0;
   for (const record of decoded)
-    checksum = (checksum * 31 + record.name.length + record.tags[0]) >>> 0
-  return checksum
+    checksum = (checksum * 31 + record.name.length + record.tags[0]) >>> 0;
+  return checksum;
 }
 
-const counter = openCounter({ scope: "thread" })
-counter.start()
-runFixedWorkload()
-console.log(counter.stop().instructions)
+const counter = openCounter({ scope: "thread" });
+counter.start();
+runFixedWorkload();
+console.log(counter.stop().instructions);

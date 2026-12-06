@@ -1,43 +1,43 @@
-import assert from "node:assert/strict"
-import { test } from "node:test"
+import assert from "node:assert/strict";
+import { test } from "node:test";
 
-import { counterApi, needsPmu } from "./helpers.mjs"
+import { counterApi, needsPmu } from "./helpers.mjs";
 
-const { openCounter, runCalibrationSpin, MultiplexedReadError } = counterApi
+const { openCounter, runCalibrationSpin, MultiplexedReadError } = counterApi;
 
 /** More events on one thread than any PMU has counters, so the kernel must rotate them. */
-const OVERSUBSCRIBED = 16
+const OVERSUBSCRIBED = 16;
 
 function openOversubscribed(options) {
   const counters = Array.from({ length: OVERSUBSCRIBED }, () =>
     openCounter({ scope: "thread" }, options),
-  )
-  for (const counter of counters) counter.start()
-  runCalibrationSpin(200_000_000)
-  return counters
+  );
+  for (const counter of counters) counter.start();
+  runCalibrationSpin(200_000_000);
+  return counters;
 }
 
 test("throws when a reading was multiplexed", needsPmu, () => {
-  const counters = openOversubscribed()
+  const counters = openOversubscribed();
   try {
     assert.throws(
       () => counters[0].read(),
       (error) =>
         error instanceof MultiplexedReadError &&
         error.reading.timeRunningNs < error.reading.timeEnabledNs,
-    )
+    );
   } finally {
-    for (const counter of counters) counter.close()
+    for (const counter of counters) counter.close();
   }
-})
+});
 
 test("returns a flagged reading when multiplexing is allowed", needsPmu, () => {
-  const counters = openOversubscribed({ allowMultiplexed: true })
+  const counters = openOversubscribed({ allowMultiplexed: true });
   try {
-    const reading = counters[0].read()
-    assert.equal(reading.multiplexed, true)
-    assert.ok(reading.timeRunningNs < reading.timeEnabledNs)
+    const reading = counters[0].read();
+    assert.equal(reading.multiplexed, true);
+    assert.ok(reading.timeRunningNs < reading.timeEnabledNs);
   } finally {
-    for (const counter of counters) counter.close()
+    for (const counter of counters) counter.close();
   }
-})
+});

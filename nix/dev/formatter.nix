@@ -2,28 +2,32 @@
 {
   imports = [ inputs.treefmt-nix.flakeModule ];
 
-  perSystem = {
-    treefmt = {
-      projectRootFile = "flake.nix";
-      settings.global.excludes = [ "Cargo.nix" ];
+  perSystem =
+    { lib, pkgs, ... }:
+    {
+      treefmt = {
+        projectRootFile = "flake.nix";
+        settings.global.excludes = [ "Cargo.nix" ];
 
-      programs = {
-        biome = {
-          enable = true;
-          settings = {
-            formatter = {
-              indentStyle = "space";
-              lineWidth = 100;
-            };
-            javascript.formatter.semicolons = "asNeeded";
-          };
+        programs = {
+          deadnix.enable = true;
+          nixf-diagnose.enable = true;
+          nixfmt.enable = true;
+          oxfmt.enable = true;
+          rustfmt.enable = true;
+          statix.enable = true;
         };
-        deadnix.enable = true;
-        nixf-diagnose.enable = true;
-        nixfmt.enable = true;
-        rustfmt.enable = true;
-        statix.enable = true;
+
+        settings.formatter.oxlint = {
+          command = lib.getExe pkgs.oxlint;
+          options = [ "--fix" ];
+          includes = [
+            "*.js"
+            "*.mjs"
+            "*.cjs"
+            "*.ts"
+          ];
+        };
       };
     };
-  };
 }
