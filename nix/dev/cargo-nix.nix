@@ -15,6 +15,7 @@
           pkgs = targetPkgs;
           inherit buildRustCrateForPkgs;
           applyCargoProfiles = true;
+          crateConfig.nativeBuildInputs = [ (import ../lib/make-wild-hook.nix targetPkgs) ];
         };
     in
     {

@@ -6,6 +6,7 @@ in
   perSystem =
     {
       cargoNix,
+      config,
       lib,
       rustPlatform,
       ...
@@ -24,6 +25,7 @@ in
           inherit (cargoWorkspace) version;
           src = source.rust;
           cargoLock.lockFile = ../../Cargo.lock;
+          nativeBuildInputs = [ config.wildHook ];
 
           buildPhase = ''
             runHook preBuild

@@ -1,6 +1,7 @@
 {
   perSystem =
     {
+      config,
       inputs',
       pkgs,
       rustToolchain,
@@ -12,6 +13,7 @@
           rustToolchain
           inputs'.fenix.packages.stable.rust-analyzer
           inputs'.crate2nix.packages.default
+          config.wildHook
         ]
         ++ (with pkgs; [
           binutils

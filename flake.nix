@@ -34,6 +34,7 @@
           ./nix/dev/formatter.nix
           ./nix/dev/systems.nix
           ./nix/dev/toolchain.nix
+          ./nix/dev/wild.nix
           ./nix/dev/cargo-nix.nix
           ./nix/dev/cargo-workspace.nix
           ./nix/packages/addon.nix
