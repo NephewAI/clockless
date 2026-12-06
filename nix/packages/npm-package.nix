@@ -14,26 +14,17 @@ in
       source = import ./source.nix { inherit lib; };
     in
     {
-      # The main npm package; its checkPhase runs the Node tests that need no PMU.
+      # The main npm package, installed with `npm pack`; `npm test` runs the tests that need no PMU.
       packages.npm-package = pkgs.stdenvNoCC.mkDerivation {
         pname = cargoWorkspace.name;
         inherit (cargoWorkspace) version;
         src = source.javascript;
+        strictDeps = true;
 
-        nativeBuildInputs = [ pkgs.jq ];
-        nativeCheckInputs = [ pkgs.nodejs_24 ];
-
-        postPatch = ''
-          for manifest in package.json npm/*/package.json; do
-            jq -e --arg version "$version" '.version == $version' "$manifest" > /dev/null ||
-              { echo "$manifest is not at version $version from Cargo.toml"; exit 1; }
-          done
-          jq -e --arg version "$version" '[.optionalDependencies[]] | all(. == $version)' package.json > /dev/null ||
-            { echo "optionalDependencies in package.json are not at version $version"; exit 1; }
-        '';
-
-        dontBuild = true;
-        doCheck = true;
+        nativeBuildInputs = [
+          pkgs.jq
+          pkgs.nodejs_24
+        ];
 
         env = {
           IC_ADDON_PATH = "${config.packages.addon-x64}/${cargoWorkspace.name}.linux-x64-gnu.node";
@@ -41,16 +32,31 @@ in
           IC_SKIP_PMU = "1";
         };
 
+        # Every package.json, and the optional dependencies, must match Cargo.toml's version.
+        postPatch = ''
+          jq --arg version "$version" '
+            if .version == $version and all(.optionalDependencies // {} | .[]; . == $version)
+            then empty
+            else error("\(input_filename) does not match version \($version) from Cargo.toml")
+            end
+          ' package.json npm/*/package.json
+          export HOME=$TMPDIR
+        '';
+
+        dontBuild = true;
+
+        doCheck = true;
         checkPhase = ''
           runHook preCheck
-          node --test test/*.test.mjs
+          npm test
           runHook postCheck
         '';
 
         installPhase = ''
           runHook preInstall
           mkdir -p $out
-          cp index.js index.d.ts package.json README.md LICENSE $out/
+          npm pack --silent --pack-destination "$TMPDIR"
+          tar -xzf "$TMPDIR"/*.tgz -C $out --strip-components=1
           runHook postInstall
         '';
       };
