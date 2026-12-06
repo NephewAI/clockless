@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+      - name: Flake checks (format, clippy, cargo tests, linkage, sandboxed node tests)
+        run: nix flake check -L
+      - name: Build the npm dist tree
+        run: |
+          nix build .#default -o dist
+          cp -rL dist npm-dist
+      - name: Install the packed packages into an empty project
+        run: |
+          export PATH="$(nix build --no-link --print-out-paths nixpkgs#nodejs_24)/bin:$PATH"
+          mkdir packs consumer
+          for package in npm-dist/*; do (cd packs && npm pack "../$package"); done
+          cd consumer
+          npm init -y > /dev/null
+          npm install --ignore-scripts --omit=optional --no-audit --no-fund \
+            ../packs/instruction-counter-0.1.0.tgz ../packs/instruction-counter-linux-x64-gnu-0.1.0.tgz
+          node -e 'console.log(require("instruction-counter").checkCapability())'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-dist
+          path: npm-dist
+
+  probe-github-hosted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+      - name: Describe the machine's PMU access
+        run: |
+          lscpu | head -20
+          echo "perf_event_paranoid=$(cat /proc/sys/kernel/perf_event_paranoid)"
+          echo "perfctr_core cpus=$(grep -c -w perfctr_core /proc/cpuinfo || true)"
+          ls /sys/bus/event_source/devices/
+      - name: Build the addon and Node
+        run: |
+          echo "IC_ADDON_PATH=$(nix build --no-link --print-out-paths .#addon-x64)/instruction-counter.linux-x64-gnu.node" >> "$GITHUB_ENV"
+          echo "NODE_BIN=$(nix build --no-link --print-out-paths nixpkgs#nodejs_24)/bin/node" >> "$GITHUB_ENV"
+      - name: Probe as the runner user
+        id: probe
+        run: |
+          report=$("$NODE_BIN" -e 'console.log(JSON.stringify(require("./index.js").checkCapability()))')
+          echo "$report"
+          echo "available=$(jq -r .available <<< "$report")" >> "$GITHUB_OUTPUT"
+      - name: Probe as root
+        run: sudo env IC_ADDON_PATH="$IC_ADDON_PATH" "$NODE_BIN" -e 'console.log(require("./index.js").checkCapability())'
+      - name: Run the PMU suite when this runner can count
+        if: steps.probe.outputs.available == 'true'
+        run: nix run .#test-pmu
+      - name: Report "paranoid" at perf_event_paranoid 3
+        run: |
+          before=$(cat /proc/sys/kernel/perf_event_paranoid)
+          sudo sysctl -w kernel.perf_event_paranoid=3
+          report=$("$NODE_BIN" -e 'console.log(JSON.stringify(require("./index.js").checkCapability()))')
+          sudo sysctl -w kernel.perf_event_paranoid="$before"
+          echo "$report"
+          test "$(jq -r .reason <<< "$report")" = paranoid
+      - name: Report "seccomp" under Docker's default profile
+        run: |
+          report=$(docker run --rm -v "$PWD:/src:ro" -v /nix/store:/nix/store:ro \
+            -e IC_ADDON_PATH="$IC_ADDON_PATH" -w /src node:24-bookworm-slim \
+            node -e 'console.log(JSON.stringify(require("./index.js").checkCapability()))')
+          echo "$report"
+          test "$(jq -r .reason <<< "$report")" = seccomp
+
+  test-starsling:
+    runs-on: starsling-ubuntu-26.04-2
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+      - name: Run every test, PMU included
+        run: nix run .#test-pmu
+
+  test-macos:
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-dist
+          path: npm-dist
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install without a binary and report not-linux
+        run: |
+          mkdir consumer && cd consumer
+          npm init -y > /dev/null
+          npm pack ../npm-dist/instruction-counter
+          npm install --ignore-scripts --omit=optional --no-audit --no-fund ./instruction-counter-0.1.0.tgz
+          node -e '
+            const report = require("instruction-counter").checkCapability()
+            console.log(report)
+            if (report.reason !== "not-linux") process.exit(1)
+          '
