@@ -16,7 +16,8 @@ env:
     console.log(JSON.stringify({ opened: false, code: error.code, message: error.message })) }
 
 jobs:
-  check:
+  build:
+    name: Build and check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -24,9 +25,9 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
           use-flakehub: false
-      - name: Flake checks (format, clippy, cargo tests, linkage, sandboxed node tests)
+      - name: Format, lint, test and check linkage
         run: nix flake check -L
-      - name: Build the npm dist tree
+      - name: Build the npm packages
         run: |
           nix build .#default -o dist
           cp -rL dist npm-dist
@@ -46,7 +47,8 @@ jobs:
           name: npm-dist
           path: npm-dist
 
-  probe-github-hosted:
+  refusals:
+    name: Counting refusals (GitHub runner)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -75,10 +77,11 @@ jobs:
       - name: Run the PMU suite when this runner can count
         if: steps.probe.outputs.opened == 'true'
         run: nix run .#test-pmu
-      - name: Fail with a permission error at perf_event_paranoid 3
+      # Ubuntu refuses unprivileged perf events at 4 (Debian at 3), before checking for a PMU.
+      - name: Fail with a permission error at perf_event_paranoid 4
         run: |
           before=$(cat /proc/sys/kernel/perf_event_paranoid)
-          sudo sysctl -w kernel.perf_event_paranoid=3
+          sudo sysctl -w kernel.perf_event_paranoid=4
           outcome=$("$NODE_BIN" -e "$TRY_OPEN_COUNTER")
           sudo sysctl -w kernel.perf_event_paranoid="$before"
           echo "$outcome"
@@ -91,7 +94,8 @@ jobs:
           echo "$outcome"
           jq -e '.opened == false and .code == "EPERM"' <<< "$outcome"
 
-  test-starsling:
+  hardware-counters:
+    name: Hardware counters (StarSling)
     runs-on: starsling-ubuntu-26.04-2
     steps:
       - uses: actions/checkout@v7
@@ -102,8 +106,9 @@ jobs:
       - name: Run every test, PMU included
         run: nix run .#test-pmu
 
-  test-macos:
-    needs: check
+  macos-install:
+    name: Install on macOS
+    needs: build
     runs-on: macos-latest
     steps:
       - uses: actions/download-artifact@v8

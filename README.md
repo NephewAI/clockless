@@ -68,10 +68,12 @@ PMU has (often 4–6) gets multiplexed.
 | `unstable-threads`   | The process kept creating threads while counters were opening. |
 | `EACCES`, `EPERM`, … | The kernel refused; see below.                                 |
 
-Common kernel errors: `EACCES`/`EPERM` when `kernel.perf_event_paranoid` is above 2, a seccomp
-filter blocks the call (Docker's default profile does), or the pid belongs to another user;
-`ENOENT` when the machine (often a VM or container) has no hardware PMU; `ESRCH` when the pid
-is gone.
+Common kernel errors: `EACCES`/`EPERM` when `kernel.perf_event_paranoid` refuses unprivileged
+counting (4 on Ubuntu, its default; 3 on Debian), a seccomp filter blocks the call (Docker's
+default profile does), or the pid belongs to another user; `ENOENT` when the machine (often a VM
+or container, GitHub's hosted runners included) has no hardware PMU; `ESRCH` when the pid is gone.
+A refusal comes before the PMU check, so a machine at paranoid 4 reports `EACCES` whether or not
+it has a PMU.
 
 ## How it counts
 
@@ -98,7 +100,8 @@ more than later ones.
 
 - Linux x64 or arm64 with glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, RHEL 9+).
 - Node.js 20 or newer.
-- A hardware PMU visible to the process and `perf_event_paranoid` ≤ 2.
+- A hardware PMU visible to the process and `perf_event_paranoid` at 2 or below (`sudo sysctl
+  kernel.perf_event_paranoid=2`; Ubuntu defaults to 4).
 
 The binaries link only against glibc (`libc.so.6`, `ld-linux`) and `libgcc_s.so.1`, with no
 rpath. Node itself loads all of them, so on NixOS the addon loads into any Node build
