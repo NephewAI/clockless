@@ -3,13 +3,13 @@ import { once } from "node:events";
 import { test } from "node:test";
 
 import { startCountingWorker } from "../support/fixed-workload.mjs";
-import { counterApi, needsPmu } from "../support/pmu-gate.mjs";
+import { counterApi } from "../support/counter-api.mjs";
 import { runSpinTarget } from "../support/spin-target.mjs";
 
 const { openCounter } = counterApi;
 const WORKLOAD_ITERATIONS = 20_000_000;
 
-test("counts a worker thread created after opening", needsPmu, async () => {
+test("counts a worker thread created after opening", async () => {
   using counter = openCounter({ scope: "process" });
   counter.start();
   const { ownCount, exited } = startCountingWorker(WORKLOAD_ITERATIONS);
@@ -23,7 +23,7 @@ test("counts a worker thread created after opening", needsPmu, async () => {
   );
 });
 
-test("counts a worker thread that existed before opening", needsPmu, async () => {
+test("counts a worker thread that existed before opening", async () => {
   const { worker, ownCount, exited } = startCountingWorker(WORKLOAD_ITERATIONS, {
     waitForMessage: true,
   });
@@ -50,12 +50,12 @@ async function countSpinTargetChild(children) {
   return { counted: reading.instructions, own };
 }
 
-test("follows child processes by default", needsPmu, async () => {
+test("follows child processes by default", async () => {
   const { counted, own } = await countSpinTargetChild(true);
   assert.ok(counted >= own, `counted ${counted} < child ${own}`);
 });
 
-test("ignores child processes when children is false", needsPmu, async () => {
+test("ignores child processes when children is false", async () => {
   const { counted, own } = await countSpinTargetChild(false);
   assert.ok(counted < own / 2, `counted ${counted} vs child ${own}`);
 });

@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 
 import { measureSpread } from "../support/count-statistics.mjs";
-import { needsPmu } from "../support/pmu-gate.mjs";
 
 const workload = new URL("../support/pinned-workload.mjs", import.meta.url).pathname;
 const PINNED_FLAGS = [
@@ -17,11 +16,13 @@ const PINNED_FLAGS = [
 function countWorkloadRun() {
   const output = execFileSync(process.execPath, [...PINNED_FLAGS, workload], {
     env: { ...process.env, LANG: "C", TZ: "UTC" },
+    encoding: "utf8",
   });
-  return Number(output.toString().trim());
+  assert.match(output, /^\d+\n$/, `the workload printed ${JSON.stringify(output)}`);
+  return Number(output);
 }
 
-test("repeats a pinned JS workload to within 0.2%", needsPmu, () => {
+test("repeats a pinned JS workload to within 0.2%", () => {
   const counts = Array.from({ length: 5 }, countWorkloadRun);
   const spread = measureSpread(counts);
   assert.ok(spread.relative < 2e-3, JSON.stringify({ spread, counts }));

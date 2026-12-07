@@ -19,4 +19,4 @@ function runFixedWorkload() {
 const counter = openCounter({ scope: "thread" });
 counter.start();
 runFixedWorkload();
-console.log(counter.stop().instructions);
+process.stdout.write(`${counter.stop().instructions}\n`);

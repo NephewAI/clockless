@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { runFixedWorkload } from "../support/fixed-workload.mjs";
-import { counterApi, needsPmu } from "../support/pmu-gate.mjs";
+import { counterApi } from "../support/counter-api.mjs";
 
 const { openCounter, MultiplexedReadError } = counterApi;
 
@@ -18,7 +18,7 @@ function openOversubscribed(options) {
   return counters;
 }
 
-test("throws when a reading was multiplexed", needsPmu, () => {
+test("throws when a reading was multiplexed", () => {
   const counters = openOversubscribed();
   try {
     assert.throws(
@@ -32,7 +32,7 @@ test("throws when a reading was multiplexed", needsPmu, () => {
   }
 });
 
-test("returns a flagged reading when multiplexing is allowed", needsPmu, () => {
+test("returns a flagged reading when multiplexing is allowed", () => {
   const counters = openOversubscribed({ allowMultiplexed: true });
   try {
     const reading = counters[0].read();

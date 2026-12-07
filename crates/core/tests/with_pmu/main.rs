@@ -1,4 +1,4 @@
-//! Tests that need a working PMU, so they're ignored unless run with `--include-ignored`.
+//! Tests that need a working PMU; they fail where there isn't one.
 
 mod process_counting;
 mod user_space_reads;

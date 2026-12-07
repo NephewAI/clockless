@@ -8,7 +8,6 @@ use eyre::{Result, eyre};
 use super::{assert_clean, count_fixed_workload, open_thread_counter, run_fixed_workload};
 
 #[test]
-#[ignore = "needs a PMU"]
 fn counts_threads_spawned_after_opening_the_process() -> Result<()> {
     let mut counter = InstructionCounter::new(CounterTarget::Process {
         process: TaskId::read_current_process(),

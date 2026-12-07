@@ -10,7 +10,6 @@ use super::{assert_clean, count_fixed_workload, open_thread_counter};
 const AFFINE_TOLERANCE: i128 = 64;
 
 #[property_test(config = Config { cases: 32, ..Config::default() })]
-#[ignore = "needs a PMU"]
 fn counts_workloads_affinely(
     #[strategy = 0u64..200_000] first: u64,
     #[strategy = 0u64..200_000] second: u64,
@@ -34,7 +33,6 @@ fn counts_workloads_affinely(
 }
 
 #[test]
-#[ignore = "needs a PMU"]
 fn repeats_the_same_workload_exactly() -> Result<()> {
     let mut counter = open_thread_counter()?;
     count_fixed_workload(&mut counter, 1_000)?;

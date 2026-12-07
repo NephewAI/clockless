@@ -50,8 +50,7 @@ run_sanitized() {
 }
 
 check_address() {
-  CLOCKLESS_REQUIRE_USER_READS=1 run_sanitized address test --no-fail-fast -p clockless-core -- \
-    --include-ignored "${count_sensitive[@]}"
+  run_sanitized address test --no-fail-fast -p clockless-core -- "${count_sensitive[@]}"
 }
 
 check_thread() {
@@ -68,7 +67,7 @@ check_node() {
     -Wl,--whole-archive "$runtime" -Wl,--no-whole-archive -lpthread -ldl -lm -lrt || return 1
   cp "target/sanitize-address/$target/debug/libclockless_addon.so" "$build/addon.node"
   LD_PRELOAD="$build/librustc-asan.so" ASAN_OPTIONS=detect_leaks=0 \
-    CLOCKLESS_ADDON_PATH="$build/addon.node" CLOCKLESS_SPIN_TARGET_PATH="$SPIN_TARGET" CLOCKLESS_REQUIRE_PMU=1 \
+    CLOCKLESS_ADDON_PATH="$build/addon.node" CLOCKLESS_SPIN_TARGET_PATH="$SPIN_TARGET" \
     node --test test/*/*.test.mjs
 }
 

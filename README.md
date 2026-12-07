@@ -115,8 +115,7 @@ in code but haven't been tested on hardware.
 Everything builds with Nix (`direnv allow` or `nix develop` for a shell).
 
 ```sh
-nix flake check        # format, clippy, Rust unit + property tests, linkage, Node tests (no PMU)
-nix run .#test-pmu     # every test, including those that need a PMU, on this machine
+nix flake check        # format, clippy, linkage, and every Rust and Node test; needs a PMU
 nix build              # the npm packages, in result/
 nix fmt
 crate2nix generate     # after changing Cargo.toml or Cargo.lock; Cargo.nix is checked in

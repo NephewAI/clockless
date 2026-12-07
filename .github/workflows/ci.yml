@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   check:
-    name: Check and test on hardware counters
+    name: Check and test
     runs-on: starsling-ubuntu-26.04-2
     steps:
       - uses: actions/checkout@v7
@@ -23,6 +23,3 @@ jobs:
 
       - name: Format, lint, test and check linkage
         run: nix flake check -L
-
-      - name: Run the PMU tests
-        run: nix run .#test-pmu

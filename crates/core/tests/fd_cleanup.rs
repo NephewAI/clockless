@@ -18,7 +18,6 @@ fn count_perf_fds() -> Result<usize> {
 }
 
 #[test]
-#[ignore = "needs a PMU"]
 fn closes_its_fds_when_dropped() -> Result<()> {
     let counter = InstructionCounter::new(CounterTarget::CurrentThread)?;
     assert_eq!(count_perf_fds()?, 1);

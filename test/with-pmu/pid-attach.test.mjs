@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { counterApi, needsPmu } from "../support/pmu-gate.mjs";
+import { counterApi } from "../support/counter-api.mjs";
 import { readOwnCount, runSpinTarget, spawnSpinTarget } from "../support/spin-target.mjs";
 
 const { openCounter, CounterOpenError } = counterApi;
 
-test("matches an attached process's own count within 0.1%", needsPmu, async () => {
+test("matches an attached process's own count within 0.1%", async () => {
   const spin = spawnSpinTarget(50_000_000);
   const pid = await spin.ready;
   using counter = openCounter({ scope: "pid", pid });
@@ -23,7 +23,7 @@ test("matches an attached process's own count within 0.1%", needsPmu, async () =
   );
 });
 
-test("keeps the final count after the target exits", needsPmu, async () => {
+test("keeps the final count after the target exits", async () => {
   const spin = spawnSpinTarget(1_000_000);
   const pid = await spin.ready;
   using counter = openCounter({ scope: "pid", pid });
@@ -36,7 +36,7 @@ test("keeps the final count after the target exits", needsPmu, async () => {
   assert.ok(first > 1_000_000);
 });
 
-test("reports a process that no longer exists", needsPmu, async () => {
+test("reports a process that no longer exists", async () => {
   const { pid, code } = await runSpinTarget(1);
   assert.equal(code, 0);
   assert.throws(
@@ -44,16 +44,3 @@ test("reports a process that no longer exists", needsPmu, async () => {
     (error) => error instanceof CounterOpenError && error.code === "ESRCH",
   );
 });
-
-test(
-  "reports permission for another user's process",
-  {
-    skip: needsPmu.skip || (process.getuid() === 0 && "running as root"),
-  },
-  () => {
-    assert.throws(
-      () => openCounter({ scope: "pid", pid: 1 }),
-      (error) => error instanceof CounterOpenError && ["EACCES", "EPERM"].includes(error.code),
-    );
-  },
-);

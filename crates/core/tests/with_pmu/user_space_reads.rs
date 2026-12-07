@@ -18,7 +18,6 @@ fn open_calling_thread_counter() -> CounterResult<PerfCounter> {
 }
 
 #[property_test(config = Config { cases: 32, ..Config::default() })]
-#[ignore = "needs a PMU"]
 fn stays_ordered_with_the_kernel_read(#[strategy = 0u64..100_000] iterations: u64) {
     let counter = open_calling_thread_counter()?;
     run_fixed_workload(iterations);
@@ -34,7 +33,6 @@ fn stays_ordered_with_the_kernel_read(#[strategy = 0u64..100_000] iterations: u6
 }
 
 #[property_test(config = Config { cases: 32, ..Config::default() })]
-#[ignore = "needs a PMU"]
 fn counts_a_workload_like_the_kernel_read(#[strategy = 0u64..200_000] iterations: u64) {
     let counter = open_calling_thread_counter()?;
     run_fixed_workload(1_000);
@@ -54,7 +52,6 @@ fn counts_a_workload_like_the_kernel_read(#[strategy = 0u64..200_000] iterations
 }
 
 #[test]
-#[ignore = "needs a PMU"]
 fn reads_only_calling_thread_counters_from_user_space() -> Result<()> {
     let own = open_calling_thread_counter()?;
     let inherited = PerfCounter::open(&CounterRequest {
@@ -63,7 +60,7 @@ fn reads_only_calling_thread_counters_from_user_space() -> Result<()> {
         inherit: InheritMode::ThreadsOnly,
     })?;
 
-    if cfg!(target_arch = "x86_64") && std::env::var_os("CLOCKLESS_REQUIRE_USER_READS").is_some() {
+    if cfg!(target_arch = "x86_64") {
         assert!(
             own.is_read_from_user_space(),
             "rdpmc reads aren't available"

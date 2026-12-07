@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspect } from "node:util";
 
-import { counterApi } from "../support/pmu-gate.mjs";
+import { counterApi } from "../support/counter-api.mjs";
 import { forEachRandomCase } from "../support/random-cases.mjs";
 
 const { openCounter, CounterOpenError, CounterUsageError } = counterApi;

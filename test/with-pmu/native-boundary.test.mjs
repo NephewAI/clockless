@@ -5,7 +5,7 @@ import { inspect } from "node:util";
 import { Worker } from "node:worker_threads";
 
 import { collectUntil, countPerfFds, loadNativeBinding } from "../support/native-boundary.mjs";
-import { counterApi, needsPmu } from "../support/pmu-gate.mjs";
+import { counterApi } from "../support/counter-api.mjs";
 import { forEachRandomCase } from "../support/random-cases.mjs";
 
 const { openCounter } = counterApi;
@@ -23,25 +23,21 @@ function runRaw(run, ...args) {
   }
 }
 
-test(
-  "refuses anything but 0 to 3 as an operation and leaves the counter as it was",
-  needsPmu,
-  () => {
-    const binding = loadNativeBinding();
-    forEachRandomCase(300, (random) => {
-      const run = binding.openNativeCounter({ scope: "thread" });
-      const argument = random.pick([random.number(), random.value()]);
-      if (!OPERATIONS.has(argument)) {
-        assert.equal(runRaw(run, argument), "unknown-operation", inspect(argument));
-        assert.equal(runRaw(run, READ), "not-started", `after ${inspect(argument)}`);
-      }
-      assert.equal(runRaw(run), "unknown-operation");
-      runRaw(run, CLOSE);
-    });
-  },
-);
+test("refuses anything but 0 to 3 as an operation and leaves the counter as it was", () => {
+  const binding = loadNativeBinding();
+  forEachRandomCase(300, (random) => {
+    const run = binding.openNativeCounter({ scope: "thread" });
+    const argument = random.pick([random.number(), random.value()]);
+    if (!OPERATIONS.has(argument)) {
+      assert.equal(runRaw(run, argument), "unknown-operation", inspect(argument));
+      assert.equal(runRaw(run, READ), "not-started", `after ${inspect(argument)}`);
+    }
+    assert.equal(runRaw(run), "unknown-operation");
+    runRaw(run, CLOSE);
+  });
+});
 
-test("matches a model of the native counter function under any operations", needsPmu, () => {
+test("matches a model of the native counter function under any operations", () => {
   const binding = loadNativeBinding();
   forEachRandomCase(100, (random) => {
     const run = binding.openNativeCounter({ scope: "thread" });
@@ -84,19 +80,15 @@ test("matches a model of the native counter function under any operations", need
   });
 });
 
-test(
-  "closes counters that are dropped without close() once they're collected",
-  needsPmu,
-  async () => {
-    const before = countPerfFds();
-    (() => {
-      for (let index = 0; index < 200; index++) openCounter({ scope: "thread" }).start();
-    })();
-    assert.ok(countPerfFds() >= before + 200);
-    const closed = await collectUntil(() => countPerfFds() === before);
-    assert.ok(closed, `${countPerfFds()} perf fds still open, ${before} before`);
-  },
-);
+test("closes counters that are dropped without close() once they're collected", async () => {
+  const before = countPerfFds();
+  (() => {
+    for (let index = 0; index < 200; index++) openCounter({ scope: "thread" }).start();
+  })();
+  assert.ok(countPerfFds() >= before + 200);
+  const closed = await collectUntil(() => countPerfFds() === before);
+  assert.ok(closed, `${countPerfFds()} perf fds still open, ${before} before`);
+});
 
 /** Runs `source` in a worker with `indexPath` and `workerData`, resolving its first message. */
 function runWorker(source, workerData) {
@@ -134,7 +126,7 @@ const SPINNING_WORKER = `
   }
 `;
 
-test("keeps each worker's readings to itself", needsPmu, async () => {
+test("keeps each worker's readings to itself", async () => {
   // JIT and GC work can land in a small region, but only the large worker reaches 2 million.
   const small = runWorker(SPINNING_WORKER, { iterations: 10, min: 1, max: 1_500_000 });
   const large = runWorker(SPINNING_WORKER, { iterations: 2_000_000, min: 2_000_000, max: 1e10 });
@@ -146,7 +138,7 @@ test("keeps each worker's readings to itself", needsPmu, async () => {
   assert.deepEqual(largeStrays, [], "the large worker saw another worker's readings");
 });
 
-test("closes a worker's open counters when it exits", needsPmu, async () => {
+test("closes a worker's open counters when it exits", async () => {
   const before = countPerfFds();
   const { worker, message } = runWorker(`
     globalThis.kept = Array.from({ length: 50 }, () => openCounter({ scope: "thread" }));
