@@ -26,8 +26,10 @@ test("adds a small constant overhead to an empty region", () => {
   using counter = openCounter({ scope: "thread" });
   for (let warmup = 0; warmup < 2_000; warmup++) countWorkload(counter, 0);
   const counts = Array.from({ length: 1_000 }, () => countWorkload(counter, 0).instructions);
+  const median = counts.toSorted((left, right) => left - right)[counts.length / 2];
+  // GC or JIT work can land in an odd region; the near-median count bounds those to 10.
   const near = countNearMedian(counts, 64);
-  assert.ok(Math.max(...counts) < 20_000, `overhead ${Math.max(...counts)} instructions`);
+  assert.ok(median < 5_000, `median overhead ${median} instructions`);
   assert.ok(near >= 990, `${near} of 1000 near the median`);
 });
 
