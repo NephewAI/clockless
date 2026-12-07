@@ -43,6 +43,7 @@
           ./nix/packages/npm-package.nix
           ./nix/packages/npm-dist.nix
           ./nix/packages/pmu-test-runner.nix
+          ./nix/packages/hot-path-bench.nix
           ./nix/checks/rust-checks.nix
           ./nix/checks/linkage-check.nix
         ];

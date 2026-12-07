@@ -5515,6 +5515,14 @@ rec {
         strip = true;
       };
       dev = { };
+      profiling = {
+        codegen-units = 1;
+        debug = "line-tables-only";
+        inherits = "release";
+        lto = true;
+        panic = "abort";
+        strip = false;
+      };
       release = {
         codegen-units = 1;
         lto = true;

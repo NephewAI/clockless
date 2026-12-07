@@ -15,6 +15,19 @@
       };
     };
 
+    benchmark = lib.mkOption {
+      type = lib.types.pathInStore;
+      readOnly = true;
+      description = "The hot path benchmark and the package it loads.";
+      default = lib.fileset.toSource {
+        root = ../..;
+        fileset = lib.fileset.unions [
+          ../../index.js
+          ../../bench
+        ];
+      };
+    };
+
     javascript = lib.mkOption {
       type = lib.types.pathInStore;
       readOnly = true;

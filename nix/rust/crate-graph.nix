@@ -2,6 +2,7 @@
   perSystem =
     {
       config,
+      lib,
       pkgs,
       rustToolchain,
       ...
@@ -15,18 +16,28 @@
         };
 
       importCargoNix =
-        targetPkgs:
+        {
+          targetPkgs,
+          cargoProfile ? "release",
+        }:
         import ../../Cargo.nix {
           pkgs = targetPkgs;
-          inherit buildRustCrateForPkgs;
+          inherit buildRustCrateForPkgs cargoProfile;
           applyCargoProfiles = true;
-          crateConfig.nativeBuildInputs = [ (config.wildHook targetPkgs) ];
+          crateConfig = {
+            nativeBuildInputs = [ (config.wildHook targetPkgs) ];
+          }
+          // lib.optionalAttrs (cargoProfile == "profiling") { dontStrip = true; };
         };
     in
     {
       _module.args = {
-        cargoNix = importCargoNix pkgs;
-        cargoNixArm64 = importCargoNix pkgs.pkgsCross.aarch64-multiplatform;
+        cargoNix = importCargoNix { targetPkgs = pkgs; };
+        cargoNixArm64 = importCargoNix { targetPkgs = pkgs.pkgsCross.aarch64-multiplatform; };
+        cargoNixProfiling = importCargoNix {
+          targetPkgs = pkgs;
+          cargoProfile = "profiling";
+        };
       };
     };
 }

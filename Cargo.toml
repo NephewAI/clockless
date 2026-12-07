@@ -33,3 +33,8 @@ panic = "abort"
 lto = true
 codegen-units = 1
 strip = true
+
+[profile.profiling]
+inherits = "release"
+strip = false
+debug = "line-tables-only"

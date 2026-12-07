@@ -7,13 +7,18 @@ in
     {
       cargoNix,
       cargoNixArm64,
+      cargoNixProfiling,
       pkgs,
       ...
     }:
     let
       packageAddon =
-        { arch, crates }:
-        pkgs.runCommand "${cargoWorkspace.name}-addon-${arch}-${cargoWorkspace.version}"
+        {
+          arch,
+          crates,
+          variant ? "",
+        }:
+        pkgs.runCommand "${cargoWorkspace.name}-addon-${arch}${variant}-${cargoWorkspace.version}"
           {
             nativeBuildInputs = [
               pkgs.patchelf
@@ -42,6 +47,12 @@ in
         addon-arm64 = packageAddon {
           arch = "arm64";
           crates = cargoNixArm64;
+        };
+
+        addon-x64-profiling = packageAddon {
+          arch = "x64";
+          crates = cargoNixProfiling;
+          variant = "-profiling";
         };
       };
     };

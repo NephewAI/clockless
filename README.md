@@ -112,6 +112,20 @@ nix fmt
 crate2nix generate     # after changing Cargo.toml or Cargo.lock; Cargo.nix is checked in
 ```
 
+To find and profile the per-test hot path:
+
+```sh
+nix run .#bench-hot-path                               # ns and user-space instructions per call, per scenario
+nix run .#bench-hot-path -- --json > before.json       # the same, to compare runs
+nix run .#profile-hot-path -- thread-start-stop 10     # perf profile of one scenario, symbolized
+```
+
+Scenarios: `native-call-floor` (a native call that does nothing), `thread-start-stop`,
+`thread-read`, `process-start-stop` and `thread-open-close`. Instructions per call are counted
+by a second thread counter, so they stay steady across runs and machine load; ns per call
+includes the kernel's `read()` time. The profile samples user space only unless
+`HOT_PATH_EVENT=cycles` is set on a machine with `perf_event_paranoid` at 1 or below.
+
 ## License
 
 MIT
