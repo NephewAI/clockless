@@ -1,10 +1,16 @@
 //! Finding core PMUs in a fake sysfs, and the attributes a counter is opened with.
 
-use std::{fs, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::PathBuf,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 use eyre::Result;
 use instruction_counter_core::{CorePmu, CorePmuSet, CounterRequest, InheritMode, TaskId};
 use perf_event_open_sys::bindings::perf_event_attr;
+use proptest::{collection::btree_map, prelude::*, property_test};
 
 /// A fake `event_source/devices` dir of `(name, type, cpus)`; core PMUs of hybrid CPUs list their `cpus`.
 fn create_devices_dir(label: &str, pmus: &[(&str, &str, Option<&str>)]) -> Result<PathBuf> {
@@ -139,4 +145,78 @@ fn puts_the_hybrid_pmu_type_in_the_config() {
 
     assert_eq!(config(CorePmu::Generic), 1);
     assert_eq!(config(CorePmu::Hybrid { pmu_type: 10 }), (10 << 32) | 1);
+}
+
+/// # Fake Device
+///
+/// One `event_source` device: its `type` file's contents, if any, and whether it lists `cpus`.
+#[derive(Clone, Debug)]
+struct FakeDevice {
+    pmu_type: Option<String>,
+    cpus: bool,
+}
+
+fn any_device_name() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("cpu".to_string()),
+        Just("cpu_core".to_string()),
+        Just("cpu_atom".to_string()),
+        Just("cpu_lowpower".to_string()),
+        Just("armv8_cortex_a55".to_string()),
+        Just("armv8_cortex_a78".to_string()),
+        Just("power_core".to_string()),
+        "[a-z][a-z0-9_]{0,11}",
+    ]
+}
+
+fn any_device() -> impl Strategy<Value = FakeDevice> {
+    let pmu_type = prop_oneof![
+        3 => (0u32..64).prop_map(|pmu_type| Some(format!("{pmu_type}\n"))),
+        1 => Just(Some("not a number\n".to_string())),
+        1 => Just(None),
+    ];
+    (pmu_type, any::<bool>()).prop_map(|(pmu_type, cpus)| FakeDevice { pmu_type, cpus })
+}
+
+/// A device is a core PMU when it lists `cpus` and has a readable type; two or more is hybrid.
+#[property_test]
+fn detects_core_pmus_in_any_devices_dir(
+    #[strategy = btree_map(any_device_name(), any_device(), 0..8)] devices: BTreeMap<
+        String,
+        FakeDevice,
+    >,
+) {
+    static CASES: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "instruction-counter-devices-{}-{}",
+        std::process::id(),
+        CASES.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir_all(&dir)?;
+    for (name, device) in &devices {
+        fs::create_dir_all(dir.join(name))?;
+        if let Some(pmu_type) = &device.pmu_type {
+            fs::write(dir.join(name).join("type"), pmu_type)?;
+        }
+        if device.cpus {
+            fs::write(dir.join(name).join("cpus"), "0-3\n")?;
+        }
+    }
+
+    let core_types: Vec<u32> = devices
+        .values()
+        .filter(|device| device.cpus)
+        .filter_map(|device| device.pmu_type.as_deref()?.trim().parse().ok())
+        .collect();
+    let expected = if core_types.len() > 1 {
+        core_types
+            .into_iter()
+            .map(|pmu_type| CorePmu::Hybrid { pmu_type })
+            .collect()
+    } else {
+        vec![CorePmu::Generic]
+    };
+    let detected = CorePmuSet::detect_in(&dir);
+    fs::remove_dir_all(&dir)?;
+    prop_assert_eq!(detected.list_pmus(), expected.as_slice());
 }

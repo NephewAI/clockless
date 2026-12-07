@@ -293,3 +293,55 @@ fn retries_when_every_listed_thread_exits_but_a_new_one_lives() -> Result<()> {
     assert_eq!(opened, vec![TaskId(102)]);
     Ok(())
 }
+
+#[property_test]
+fn reads_every_thread_its_own_id(#[strategy = 1usize..16] threads: usize) {
+    let ids: Vec<(TaskId, TaskId, TaskId)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let first = TaskId::read_current_thread();
+                    let cached = TaskId::read_current_thread();
+                    (first, cached, TaskId(unsafe { libc::gettid() }))
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|handle| handle.join().ok())
+            .collect()
+    });
+
+    prop_assert_eq!(ids.len(), threads);
+    for (first, cached, real) in &ids {
+        prop_assert_eq!(first, real);
+        prop_assert_eq!(cached, real);
+    }
+    let distinct: std::collections::BTreeSet<_> = ids.iter().map(|(first, ..)| first).collect();
+    prop_assert_eq!(distinct.len(), threads);
+}
+
+/// Forking from a thread other than the main one must also leave the child its own id.
+#[test]
+fn reads_the_child_thread_id_after_forking_from_a_spawned_thread() -> Result<()> {
+    let status = std::thread::spawn(|| {
+        TaskId::read_current_thread();
+        let child = unsafe { libc::fork() };
+        if child == 0 {
+            let correct = TaskId::read_current_thread() == TaskId(unsafe { libc::gettid() });
+            unsafe { libc::_exit(i32::from(!correct)) };
+        }
+        let mut status = 0;
+        unsafe { libc::waitpid(child, &mut status, 0) };
+        status
+    })
+    .join()
+    .map_err(|_| eyre::eyre!("the forking thread panicked"))?;
+
+    assert_eq!(
+        libc::WEXITSTATUS(status),
+        0,
+        "the child read its parent's thread id"
+    );
+    Ok(())
+}
