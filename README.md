@@ -87,8 +87,12 @@ is gone.
 
 For counts that repeat across runs and machines, pin what the program does as well: the
 same binaries, fixed V8 seeds and heap sizes (`--hash-seed`, `--random-seed`,
-`--max-semi-space-size`, `--max-old-space-size`), and a fixed locale and timezone. JIT
-warm-up is real work: the first runs of a function cost more than later ones.
+`--max-semi-space-size`, `--max-old-space-size`), and a fixed locale and timezone. Run Node
+with `--single-threaded` too: V8 otherwise compiles and collects garbage on background
+threads, and whether that work has finished by the time a region runs changes its count from
+one process to the next. With both, a `Map`-heavy workload that varied by up to 17% between
+processes repeats within 0.002%. JIT warm-up is real work: the first runs of a function cost
+more than later ones.
 
 ## Requirements
 
