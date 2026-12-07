@@ -37,4 +37,6 @@ jobs:
 
       - name: Save what the run built to the disk
         if: github.ref == 'refs/heads/main'
-        run: nix copy --all --to "file://${{ steps.nix-cache.outputs.path }}?compression=zstd"
+        run: >-
+          sudo "$(command -v nix)" copy --all
+          --to "file://${{ steps.nix-cache.outputs.path }}?compression=zstd"
