@@ -11,9 +11,7 @@ const counter = openCounter({ scope: "thread" });
 /** A test whose body may retire at most `budget` user-space instructions. */
 function testWithinBudget(name, budget, body) {
   test(name, () => {
-    counter.start();
-    body();
-    const { instructions } = counter.stop();
+    const { instructions } = counter.measure(body).reading;
     assert.ok(
       instructions <= budget,
       `${instructions.toLocaleString()} instructions, over the budget of ${budget.toLocaleString()}`,

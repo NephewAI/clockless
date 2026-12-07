@@ -16,14 +16,19 @@ const { openCounter, CounterOpenError } = require("clockless");
 
 try {
   using counter = openCounter({ scope: "thread" });
-  counter.start();
-  doWork();
-  const { instructions } = counter.stop();
+  const { result, reading } = counter.measure(() => doWork());
+  console.log(`${reading.instructions} instructions`);
 } catch (error) {
   if (!(error instanceof CounterOpenError)) throw error;
   console.log(`no instruction counts here: ${error.message}`);
 }
 ```
+
+`measure` runs the work between `start()` and `stop()`, which you can also call yourself, for
+example to read a running count. `measureAsync` does the same for async work, but it counts
+everything the thread (or process) runs until the work settles, other callbacks included, so it's
+exact only when nothing else runs alongside, as with tests run one at a time. One measurement runs
+at a time per counter; overlapping ones throw `CounterUsageError` with code `busy`.
 
 ### Scopes
 

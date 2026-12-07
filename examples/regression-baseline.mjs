@@ -35,9 +35,7 @@ function measureWorkload(counter, workload) {
   for (let warmup = 0; warmup < 20; warmup++) workload();
   let lowest = Infinity;
   for (let round = 0; round < 10; round++) {
-    counter.start();
-    workload();
-    lowest = Math.min(lowest, counter.stop().instructions);
+    lowest = Math.min(lowest, counter.measure(workload).reading.instructions);
   }
   return lowest;
 }

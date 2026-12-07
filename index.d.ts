@@ -14,9 +14,25 @@ export class InstructionCounter {
   read(): CounterReading;
   /** Freezes and returns the reading since `start()`. */
   stop(): CounterReading;
+  /**
+   * Runs `work` between `start()` and `stop()`, returning its result and reading. Throws
+   * `CounterUsageError` `async-work` if `work` returns a promise; use `measureAsync` for that.
+   */
+  measure<T>(work: () => T): CounterMeasurement<T>;
+  /**
+   * The same for async work. Everything the counted thread or process runs until `work` settles is
+   * counted, other callbacks included, so it's exact only when nothing else runs alongside.
+   */
+  measureAsync<T>(work: () => T | PromiseLike<T>): Promise<CounterMeasurement<Awaited<T>>>;
   /** Closes the perf fds. */
   close(): void;
   [Symbol.dispose](): void;
+}
+
+/** What `measure` and `measureAsync` return. */
+export interface CounterMeasurement<T> {
+  result: T;
+  reading: CounterReading;
 }
 
 /** What to count. `children` (default true) also follows processes forked after opening. */
@@ -56,6 +72,8 @@ export class CounterUsageError extends Error {
     | "invalid-scope"
     | "not-started"
     | "closed"
+    | "busy"
+    | "async-work"
     | "wrong-thread"
     | "invalid-reading"
     | "precision"

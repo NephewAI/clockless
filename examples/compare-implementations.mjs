@@ -14,11 +14,10 @@ const implementations = {
 /** Median instructions of `run(input)` over `rounds`, after warm-up so the JIT has settled. */
 function measureMedian(counter, run, input, rounds = 15) {
   for (let warmup = 0; warmup < 50; warmup++) run(input);
-  const counts = Array.from({ length: rounds }, () => {
-    counter.start();
-    run(input);
-    return counter.stop().instructions;
-  });
+  const counts = Array.from(
+    { length: rounds },
+    () => counter.measure(() => run(input)).reading.instructions,
+  );
   return counts.sort((left, right) => left - right)[Math.floor(rounds / 2)];
 }
 

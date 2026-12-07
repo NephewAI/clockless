@@ -42,9 +42,7 @@ export function measure(work: () => void): Measurement {
     work();
     return { unit: "milliseconds", value: performance.now() - started, reason: counter };
   }
-  counter.start();
-  work();
-  return { unit: "instructions", value: counter.stop().instructions };
+  return { unit: "instructions", value: counter.measure(work).reading.instructions };
 }
 
 const result = measure(() => {

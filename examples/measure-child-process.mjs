@@ -19,9 +19,11 @@ const child = spawn(process.execPath, ["-e", CHILD_SOURCE], {
 });
 using counter = openCounter({ scope: "pid", pid: child.pid });
 
-counter.start();
-child.stdin.end("go\n");
-await once(child, "exit");
-const { instructions } = counter.stop();
+const { reading } = await counter.measureAsync(async () => {
+  child.stdin.end("go\n");
+  await once(child, "exit");
+});
 
-console.log(`pid ${child.pid} retired ${instructions.toLocaleString()} user-space instructions`);
+console.log(
+  `pid ${child.pid} retired ${reading.instructions.toLocaleString()} user-space instructions`,
+);

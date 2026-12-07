@@ -37,6 +37,7 @@ class InstructionCounter {
   #binding;
   #run;
   #allowMultiplexed;
+  #measuring = false;
 
   constructor(binding, run, allowMultiplexed) {
     this.#binding = binding;
@@ -45,11 +46,8 @@ class InstructionCounter {
   }
 
   start() {
-    try {
-      this.#run(START);
-    } catch (error) {
-      throw wrapNativeError(CounterUsageError, error);
-    }
+    this.#refuseWhileMeasuring();
+    this.#start();
   }
 
   read() {
@@ -62,12 +60,36 @@ class InstructionCounter {
   }
 
   stop() {
+    this.#refuseWhileMeasuring();
+    return this.#stop();
+  }
+
+  measure(work) {
+    this.#beginMeasuring();
     try {
-      this.#run(STOP);
-    } catch (error) {
-      throw wrapNativeError(CounterUsageError, error);
+      this.#start();
+      const result = work();
+      if (typeof result?.then === "function") {
+        throw new CounterUsageError(
+          "async-work",
+          "measure() got a promise, so it would only count the synchronous part; use measureAsync()",
+        );
+      }
+      return { result, reading: this.#stop() };
+    } finally {
+      this.#measuring = false;
     }
-    return this.#takeReading();
+  }
+
+  async measureAsync(work) {
+    this.#beginMeasuring();
+    try {
+      this.#start();
+      const result = await work();
+      return { result, reading: this.#stop() };
+    } finally {
+      this.#measuring = false;
+    }
   }
 
   close() {
@@ -76,6 +98,34 @@ class InstructionCounter {
 
   [DISPOSE]() {
     this.close();
+  }
+
+  #start() {
+    try {
+      this.#run(START);
+    } catch (error) {
+      throw wrapNativeError(CounterUsageError, error);
+    }
+  }
+
+  #stop() {
+    try {
+      this.#run(STOP);
+    } catch (error) {
+      throw wrapNativeError(CounterUsageError, error);
+    }
+    return this.#takeReading();
+  }
+
+  #beginMeasuring() {
+    this.#refuseWhileMeasuring();
+    this.#measuring = true;
+  }
+
+  #refuseWhileMeasuring() {
+    if (this.#measuring) {
+      throw new CounterUsageError("busy", "a measurement is still running on this counter");
+    }
   }
 
   // The native function writes each reading into one array per thread: instructions, enabled ns,
