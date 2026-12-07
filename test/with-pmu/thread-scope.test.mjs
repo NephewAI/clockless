@@ -24,7 +24,13 @@ test("repeats the same workload to within 0.01%", () => {
 
 test("adds a small constant overhead to an empty region", () => {
   using counter = openCounter({ scope: "thread" });
-  for (let warmup = 0; warmup < 2_000; warmup++) countWorkload(counter, 0);
+  // V8 optimises on a background thread, which a busy machine can starve, so warm up until the
+  // count stops changing rather than for a fixed number of calls.
+  for (let warmup = 0, settled = 0, last; settled < 2_000 && warmup < 500_000; warmup++) {
+    const count = countWorkload(counter, 0).instructions;
+    settled = count === last ? settled + 1 : 0;
+    last = count;
+  }
   const counts = Array.from({ length: 1_000 }, () => countWorkload(counter, 0).instructions);
   const median = counts.toSorted((left, right) => left - right)[counts.length / 2];
   // GC or JIT work can land in an odd region; the near-median count bounds those to 10.
