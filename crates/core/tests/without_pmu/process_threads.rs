@@ -201,3 +201,25 @@ fn lists_this_process_and_its_thread() -> Result<()> {
     assert!(threads.contains(&TaskId::read_current_thread()));
     Ok(())
 }
+
+/// A main thread that called `pthread_exit` stays listed as a zombie, but opening it fails.
+#[test]
+fn opens_a_process_whose_main_thread_exited() -> Result<()> {
+    let zombie = TaskId(100);
+    let opened = open_every_thread(
+        zombie,
+        |_| Ok(vec![zombie, TaskId(101)]),
+        |thread| {
+            if thread == zombie {
+                return Err(CounterError::CounterOpenFailed {
+                    thread,
+                    source: io::Error::from_raw_os_error(libc::ESRCH),
+                });
+            }
+            Ok(thread)
+        },
+    )?;
+
+    assert_eq!(opened, vec![TaskId(101)]);
+    Ok(())
+}

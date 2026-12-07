@@ -27,7 +27,7 @@ pub fn open_every_thread<T>(
     for attempt in 1..=MAX_OPEN_ATTEMPTS {
         let opened = OpenedThreads::open(process, &mut list_threads, &mut open_thread)?;
         if opened.is_complete(process, &mut list_threads)? {
-            debug!(%process, attempt, threads = opened.ids.len(), "opened every thread");
+            debug!(%process, attempt, threads = opened.counters.len(), "opened every thread");
             return Ok(opened.counters);
         }
         debug!(%process, attempt, "threads appeared while opening; retrying");
@@ -42,9 +42,9 @@ pub fn open_every_thread<T>(
 
 /// # Opened Threads
 ///
-/// One attempt: the threads that were listed and opened, in id order, with their counters.
+/// One attempt: every thread that was listed, in id order, and the counters of those that opened.
 struct OpenedThreads<T> {
-    ids: Vec<TaskId>,
+    listed: Vec<TaskId>,
     counters: Vec<T>,
 }
 
@@ -56,27 +56,25 @@ impl<T> OpenedThreads<T> {
         open_thread: &mut impl FnMut(TaskId) -> CounterResult<T>,
     ) -> CounterResult<Self> {
         let mut opened = Self {
-            ids: Vec::new(),
+            listed: Self::list_sorted_threads(process, list_threads)?,
             counters: Vec::new(),
         };
-        for thread in Self::list_sorted_threads(process, list_threads)? {
+        for &thread in &opened.listed {
             match open_thread(thread) {
-                Ok(counters) => {
-                    opened.ids.push(thread);
-                    opened.counters.push(counters);
-                }
+                Ok(counters) => opened.counters.push(counters),
+                // It exited, maybe leaving a zombie listed, and can't create threads any more.
                 Err(error) if error.read_errno() == Some(libc::ESRCH) => {}
                 Err(error) => return Err(error),
             }
         }
 
-        if opened.ids.is_empty() {
+        if opened.counters.is_empty() {
             return Err(CounterError::NoSuchProcess(process));
         }
         Ok(opened)
     }
 
-    /// Whether no thread appeared since opening. A process that has exited can't gain any.
+    /// Whether no thread appeared since listing. A process that has exited can't gain any.
     fn is_complete(
         &self,
         process: TaskId,
@@ -85,7 +83,7 @@ impl<T> OpenedThreads<T> {
         match Self::list_sorted_threads(process, list_threads) {
             Ok(relisted) => Ok(relisted
                 .iter()
-                .all(|thread| self.ids.binary_search(thread).is_ok())),
+                .all(|thread| self.listed.binary_search(thread).is_ok())),
             Err(CounterError::NoSuchProcess(_)) => Ok(true),
             Err(error) => Err(error),
         }
