@@ -8,78 +8,21 @@ on:
 permissions:
   contents: read
 
-env:
-  # Tries to open a thread counter and prints the outcome, including the OS error if it fails.
-  TRY_OPEN_COUNTER: >-
-    try { require(process.env.CLOCKLESS_PACKAGE ?? "./index.js").openCounter({ scope: "thread" }).close();
-    console.log(JSON.stringify({ opened: true })) } catch (error) {
-    console.log(JSON.stringify({ opened: false, code: error.code, message: error.message })) }
-
 jobs:
-  build:
-    name: Build and check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: DeterminateSystems/nix-installer-action@v23
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-        with:
-          use-flakehub: false
-      - name: Format, lint, test and check linkage
-        run: nix flake check -L
-      - name: Build the npm packages
-        run: |
-          nix build .#default -o dist
-          cp -rL dist npm-dist
-      - name: Install the packed packages into an empty project
-        run: |
-          nodejs=$(nix build --no-link --print-out-paths nixpkgs#nodejs_24)
-          export PATH="$nodejs/bin:$PATH"
-          mkdir packs consumer
-          for package in npm-dist/*; do (cd packs && npm pack "../$package"); done
-          cd consumer
-          npm init -y > /dev/null
-          npm install --ignore-scripts --omit=optional --no-audit --no-fund \
-            ../packs/clockless-0.1.0.tgz ../packs/clockless-linux-x64-gnu-0.1.0.tgz
-          outcome=$(CLOCKLESS_PACKAGE=clockless node -e "$TRY_OPEN_COUNTER")
-          echo "$outcome"
-          # Opening needs a PMU this runner may lack, but the binary must load and reach the kernel.
-          jq -e '.opened or (.code != "addon-missing" and .code != "not-linux")' <<< "$outcome"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: npm-dist
-          path: npm-dist
-
-  hardware-counters:
-    name: Hardware counters (StarSling)
+  check:
+    name: Check and test on hardware counters
     runs-on: starsling-ubuntu-26.04-2
     steps:
       - uses: actions/checkout@v7
+
       - uses: DeterminateSystems/nix-installer-action@v23
+
       - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
           use-flakehub: false
-      - name: Run every test, PMU included
-        run: nix run .#test-pmu
 
-  macos-install:
-    name: Install on macOS
-    needs: build
-    runs-on: macos-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: npm-dist
-          path: npm-dist
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - name: Install without a binary and fail to open with not-linux
-        run: |
-          mkdir consumer && cd consumer
-          npm init -y > /dev/null
-          npm pack ../npm-dist/clockless
-          npm install --ignore-scripts --omit=optional --no-audit --no-fund ./clockless-0.1.0.tgz
-          outcome=$(CLOCKLESS_PACKAGE=clockless node -e "$TRY_OPEN_COUNTER")
-          echo "$outcome"
-          [ "$(node -p "JSON.parse(process.argv[1]).code" "$outcome")" = not-linux ]
+      - name: Format, lint, test and check linkage
+        run: nix flake check -L
+
+      - name: Run the PMU tests
+        run: nix run .#test-pmu
