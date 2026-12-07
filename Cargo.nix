@@ -2070,6 +2070,10 @@ rec {
             packageId = "napi-derive";
           }
           {
+            name = "thiserror";
+            packageId = "thiserror";
+          }
+          {
             name = "tracing-subscriber";
             packageId = "tracing-subscriber";
             features = [

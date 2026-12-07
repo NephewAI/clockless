@@ -3,7 +3,9 @@
 //!
 //! - `native_instruction_counter`: the counter class JavaScript holds, and its readings.
 //! - `js_counter_scope`: what JavaScript asks to count.
+//! - `binding_error`: failures in the bindings themselves.
 
+pub mod binding_error;
 pub mod js_counter_scope;
 pub mod native_instruction_counter;
 

@@ -1,9 +1,10 @@
 //! This module holds `JsCounterScope`, what JavaScript asks to count, and its translation into a
 //! `CounterTarget`; `JsScopeKind` is the kind of target.
 
-use instruction_counter_core::{CounterTarget, InheritMode, TaskId};
-use napi::bindgen_prelude::*;
+use instruction_counter_core::{CounterTarget, InheritMode, JsErrorCode, TaskId};
 use napi_derive::napi;
+
+use crate::binding_error::BindingError;
 
 /// # JS Counter Scope
 ///
@@ -22,7 +23,7 @@ impl JsCounterScope {
     /// # Parse Target
     ///
     /// The `CounterTarget` this scope asks for.
-    pub fn parse_target(&self) -> napi::Result<CounterTarget, String> {
+    pub fn parse_target(&self) -> napi::Result<CounterTarget, JsErrorCode> {
         let inherit = if self.children.unwrap_or(true) {
             InheritMode::ThreadsAndChildren
         } else {
@@ -39,10 +40,7 @@ impl JsCounterScope {
                 process: TaskId(pid),
                 inherit,
             }),
-            (JsScopeKind::Pid, _) => Err(Error::new(
-                "invalid-scope".to_string(),
-                "pid must be a positive integer",
-            )),
+            (JsScopeKind::Pid, _) => Err(BindingError::InvalidPid.into()),
         }
     }
 }

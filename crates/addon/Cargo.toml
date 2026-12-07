@@ -13,6 +13,7 @@ crate-type = ["cdylib"]
 instruction-counter-core = { workspace = true, features = ["napi"] }
 napi.workspace = true
 napi-derive.workspace = true
+thiserror.workspace = true
 tracing-subscriber.workspace = true
 
 [build-dependencies]

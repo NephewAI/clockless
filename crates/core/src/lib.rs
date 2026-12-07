@@ -13,11 +13,14 @@
 //! - `instruction_counter`: opening counters, start, read and stop, and the readings.
 //! - `perf_event`: the kernel interface: one counter fd, its attributes, and the CPU's PMUs.
 //! - `counter_error`: the crate's error type.
+//! - `js_error`: with the `napi` feature, the error JavaScript receives.
 
 #![warn(missing_docs)]
 
 pub mod counter_error;
 pub mod instruction_counter;
+#[cfg(feature = "napi")]
+pub mod js_error;
 pub mod perf_event;
 
 pub use counter_error::{CounterError, CounterResult};
@@ -28,6 +31,8 @@ pub use instruction_counter::{
     process_threads::{MAX_OPEN_ATTEMPTS, open_every_thread},
     sample_source::{OpenedCounters, SampleSource},
 };
+#[cfg(feature = "napi")]
+pub use js_error::JsErrorCode;
 pub use perf_event::{
     PerfCounter,
     core_pmu::{CorePmu, CorePmuSet},

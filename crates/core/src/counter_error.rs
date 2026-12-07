@@ -1,5 +1,4 @@
-//! This module holds the crate's one error type and its `Result` alias, and, with the `napi`
-//! feature, its conversion into a JavaScript error.
+//! This module holds the crate's one error type and its `Result` alias.
 
 use std::io;
 
@@ -151,12 +150,5 @@ fn describe_errno(errno: i32) -> &'static str {
         libc::EOPNOTSUPP => "EOPNOTSUPP",
         libc::EBUSY => "EBUSY",
         _ => "EUNKNOWN",
-    }
-}
-
-#[cfg(feature = "napi")]
-impl From<CounterError> for napi::Error<String> {
-    fn from(error: CounterError) -> Self {
-        napi::Error::new(error.describe_code().to_string(), error.describe_chain())
     }
 }
