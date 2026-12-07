@@ -1,3 +1,5 @@
+/// <reference lib="esnext.disposable" />
+
 /**
  * Opens a counter. Throws `CounterOpenError` if counting isn't possible here, with the OS's
  * reason in its message. Thread counters must be used from the thread that opened them.
