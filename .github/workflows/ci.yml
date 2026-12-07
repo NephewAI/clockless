@@ -12,14 +12,29 @@ jobs:
   check:
     name: Check and test
     runs-on: starsling-ubuntu-26.04-2
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
-      - uses: DeterminateSystems/nix-installer-action@v23
-
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
+      - uses: starslingdev/disks@de780d2849eb11f317f7e393de0949f100dd4eb2 # v0.2.0
+        id: nix-cache
         with:
-          use-flakehub: false
+          name: nix-binary-cache
+          path: ~/.disks/nix-binary-cache
+          size-cap: 20GB
+          access: ${{ github.ref == 'refs/heads/main' && 'read-write' || 'read-only' }}
+          publish: ${{ github.ref == 'refs/heads/main' && 'on-change' || 'never' }}
+
+      - uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          extra-conf: |
+            extra-substituters = file://${{ steps.nix-cache.outputs.path }}?trusted=true
 
       - name: Format, lint, test and check linkage
         run: nix flake check -L
+
+      - name: Save what the run built to the disk
+        if: github.ref == 'refs/heads/main'
+        run: nix copy --all --to "file://${{ steps.nix-cache.outputs.path }}?compression=zstd"
