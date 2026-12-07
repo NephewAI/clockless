@@ -10,9 +10,18 @@ permissions:
 jobs:
   publish:
     name: Publish to npm
-    runs-on: ubuntu-latest
+    runs-on: starsling-ubuntu-26.04-2
     steps:
       - uses: actions/checkout@v7
+
+      - uses: starslingdev/disks@de780d2849eb11f317f7e393de0949f100dd4eb2 # v0.2.0
+        id: nix-cache
+        with:
+          name: nix-binary-cache
+          path: ~/.disks/nix-binary-cache
+          size-cap: 20GB
+          access: read-only
+          publish: never
 
       - uses: actions/setup-node@v7
         with:
@@ -21,10 +30,8 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v23
         with:
           determinate: false
-
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-        with:
-          use-flakehub: false
+          extra-conf: |
+            extra-substituters = file://${{ steps.nix-cache.outputs.path }}?trusted=true
 
       - name: Build the npm packages
         run: nix build .#default
