@@ -1,5 +1,5 @@
-//! This module holds `CorePmuSet`, the CPU's core PMUs: one on most machines, two on Intel hybrid
-//! CPUs, where a thread moves between performance and efficiency cores. `CorePmu` is one of them.
+//! This module holds `CorePmuSet`, the CPU's core PMUs: one on most machines, one per core type on
+//! hybrid CPUs, where a thread moves between performance and efficiency cores. `CorePmu` is one of them.
 
 use std::{fs, path::Path};
 
@@ -7,8 +7,6 @@ use perf_event_open_sys::bindings::PERF_PMU_TYPE_SHIFT;
 
 /// Where the kernel lists perf event sources.
 pub const EVENT_SOURCE_DEVICES: &str = "/sys/bus/event_source/devices";
-
-const HYBRID_PMU_NAMES: [&str; 2] = ["cpu_core", "cpu_atom"];
 
 /// # Core PMU Set
 ///
@@ -28,16 +26,25 @@ impl CorePmuSet {
 
     /// # Detect PMUs In
     ///
-    /// The core PMUs listed under a sysfs devices directory: hybrid when both `cpu_core` and
-    /// `cpu_atom` exist, generic otherwise.
+    /// The core PMUs listed under a sysfs devices directory, in name order. Like `perf`, a
+    /// device with a `cpus` file is a core PMU covering some core type, e.g. `cpu_core`,
+    /// `cpu_lowpower` or `armv8_cortex_a55`; with two or more the CPU is hybrid.
     pub fn detect_in(devices_dir: &Path) -> Self {
-        let hybrid: Vec<CorePmu> = HYBRID_PMU_NAMES
+        let mut devices: Vec<_> = fs::read_dir(devices_dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|device| device.join("cpus").is_file())
+            .collect();
+        devices.sort();
+
+        let hybrid: Vec<CorePmu> = devices
             .iter()
-            .filter_map(|name| Self::read_pmu_type(&devices_dir.join(name).join("type")))
+            .filter_map(|device| Self::read_pmu_type(&device.join("type")))
             .map(|pmu_type| CorePmu::Hybrid { pmu_type })
             .collect();
 
-        if hybrid.len() == HYBRID_PMU_NAMES.len() {
+        if hybrid.len() > 1 {
             Self { pmus: hybrid }
         } else {
             Self::create_generic()

@@ -52,8 +52,9 @@ scaled. If the kernel multiplexed the counter (`timeRunningNs !== timeEnabledNs`
 is incomplete), `read()` and `stop()` throw `MultiplexedReadError`. Pass
 `openCounter(scope, { allowMultiplexed: true })` to get the flagged reading instead.
 
-Each counter uses one hardware counter per thread (two on Intel hybrid CPUs, one per core
-type). A thread with more open counters than the PMU has (often 4–6) gets multiplexed.
+Each counter uses one hardware counter per thread, or one per core type on hybrid CPUs such
+as Intel's P-core/E-core chips or ARM big.LITTLE. A thread with more open counters than the
+PMU has (often 4–6) gets multiplexed.
 
 ### When counting isn't possible
 
