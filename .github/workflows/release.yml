@@ -17,7 +17,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
 
       - uses: DeterminateSystems/nix-installer-action@v23
         with:
@@ -33,7 +32,5 @@ jobs:
       - name: Publish the platform packages, then the main package
         run: |
           for package in clockless-linux-x64-gnu clockless-linux-arm64-gnu clockless; do
-            npm publish --provenance "./result/$package"
+            npm publish "./result/$package"
           done
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
