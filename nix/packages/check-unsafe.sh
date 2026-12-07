@@ -2,7 +2,8 @@ usage="usage: check-unsafe [miri|address|thread|node|kani]..., from the reposito
 jobs=${UNSAFE_CHECK_JOBS:-4}
 target=x86_64-unknown-linux-gnu
 kani_version=0.68.0
-# Instrumentation shifts instruction counts, so tests that compare exact counts are skipped.
+# Instrumentation shifts instruction counts, so tests that compare exact counts are skipped, here
+# and in the Node step.
 count_sensitive=(
   --skip workload_determinism
   --skip counts_a_workload_like_the_kernel_read
@@ -68,7 +69,7 @@ check_node() {
   cp "target/sanitize-address/$target/debug/libclockless_addon.so" "$build/addon.node"
   LD_PRELOAD="$build/librustc-asan.so" ASAN_OPTIONS=detect_leaks=0 \
     CLOCKLESS_ADDON_PATH="$build/addon.node" CLOCKLESS_SPIN_TARGET_PATH="$SPIN_TARGET" \
-    node --test test/*/*.test.mjs
+    node --test --test-skip-pattern "constant overhead" test/*/*.test.mjs
 }
 
 # Kani installs its own pinned toolchain, so it runs in an FHS environment with its own cache.
