@@ -3,9 +3,8 @@
 use std::{fs, path::PathBuf};
 
 use eyre::Result;
-use instruction_counter_core::{
-    CorePmu, CorePmuSet, CounterRequest, InheritMode, PerfEventAttributes, TaskId, attribute_flags,
-};
+use instruction_counter_core::{CorePmu, CorePmuSet, CounterRequest, InheritMode, TaskId};
+use perf_event_open_sys::bindings::perf_event_attr;
 
 fn create_devices_dir(label: &str, pmus: &[(&str, &str)]) -> Result<PathBuf> {
     let dir = std::env::temp_dir().join(format!(
@@ -20,13 +19,13 @@ fn create_devices_dir(label: &str, pmus: &[(&str, &str)]) -> Result<PathBuf> {
     Ok(dir)
 }
 
-fn build_flags(pmu: CorePmu, inherit: InheritMode) -> u64 {
-    PerfEventAttributes::build(&CounterRequest {
+fn build_attributes(pmu: CorePmu, inherit: InheritMode) -> perf_event_attr {
+    CounterRequest {
         task: TaskId(0),
         pmu,
         inherit,
-    })
-    .flags
+    }
+    .build_attributes()
 }
 
 #[test]
@@ -61,46 +60,34 @@ fn falls_back_to_generic_with_one_core_type() -> Result<()> {
 
 #[test]
 fn excludes_kernel_hypervisor_and_guest_in_every_mode() {
-    let excluded = attribute_flags::EXCLUDE_KERNEL
-        | attribute_flags::EXCLUDE_HV
-        | attribute_flags::EXCLUDE_GUEST;
     for inherit in [
         InheritMode::Disabled,
         InheritMode::ThreadsOnly,
         InheritMode::ThreadsAndChildren,
     ] {
-        assert_eq!(build_flags(CorePmu::Generic, inherit) & excluded, excluded);
+        let attributes = build_attributes(CorePmu::Generic, inherit);
+        assert_eq!(attributes.exclude_kernel(), 1);
+        assert_eq!(attributes.exclude_hv(), 1);
+        assert_eq!(attributes.exclude_guest(), 1);
+        assert_eq!(attributes.exclude_user(), 0);
     }
 }
 
 #[test]
 fn sets_the_inherit_flags_for_each_mode() {
     let inherit_flags = |mode| {
-        build_flags(CorePmu::Generic, mode)
-            & (attribute_flags::INHERIT | attribute_flags::INHERIT_THREAD)
+        let attributes = build_attributes(CorePmu::Generic, mode);
+        (attributes.inherit(), attributes.inherit_thread())
     };
 
-    assert_eq!(inherit_flags(InheritMode::Disabled), 0);
-    assert_eq!(
-        inherit_flags(InheritMode::ThreadsOnly),
-        attribute_flags::INHERIT | attribute_flags::INHERIT_THREAD
-    );
-    assert_eq!(
-        inherit_flags(InheritMode::ThreadsAndChildren),
-        attribute_flags::INHERIT
-    );
+    assert_eq!(inherit_flags(InheritMode::Disabled), (0, 0));
+    assert_eq!(inherit_flags(InheritMode::ThreadsOnly), (1, 1));
+    assert_eq!(inherit_flags(InheritMode::ThreadsAndChildren), (1, 0));
 }
 
 #[test]
 fn puts_the_hybrid_pmu_type_in_the_config() {
-    let config = |pmu| {
-        PerfEventAttributes::build(&CounterRequest {
-            task: TaskId(0),
-            pmu,
-            inherit: InheritMode::Disabled,
-        })
-        .config
-    };
+    let config = |pmu| build_attributes(pmu, InheritMode::Disabled).config;
 
     assert_eq!(config(CorePmu::Generic), 1);
     assert_eq!(config(CorePmu::Hybrid { pmu_type: 10 }), (10 << 32) | 1);

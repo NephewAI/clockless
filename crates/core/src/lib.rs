@@ -37,7 +37,6 @@ pub use perf_event::{
     PerfCounter,
     core_pmu::{CorePmu, CorePmuSet},
     counter_request::{CounterRequest, InheritMode},
-    event_attributes::{PerfEventAttributes, attribute_flags},
     task_id::TaskId,
     thread_counters::ThreadCounters,
 };

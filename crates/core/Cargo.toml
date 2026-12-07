@@ -11,10 +11,12 @@ napi = ["dep:napi"]
 
 [dependencies]
 libc.workspace = true
+perf-event-open-sys.workspace = true
 napi = { workspace = true, optional = true }
 thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+perf-event-open-sys.workspace = true
 eyre.workspace = true
 proptest.workspace = true

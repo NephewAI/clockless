@@ -2118,6 +2118,10 @@ rec {
             features = [ "napi9" ];
           }
           {
+            name = "perf-event-open-sys";
+            packageId = "perf-event-open-sys";
+          }
+          {
             name = "thiserror";
             packageId = "thiserror";
           }
@@ -2130,6 +2134,10 @@ rec {
           {
             name = "eyre";
             packageId = "eyre";
+          }
+          {
+            name = "perf-event-open-sys";
+            packageId = "perf-event-open-sys";
           }
           {
             name = "proptest";
@@ -3059,6 +3067,22 @@ rec {
             "supports-color"
           ];
         };
+      };
+      "perf-event-open-sys" = rec {
+        crateName = "perf-event-open-sys";
+        version = "7.1.0";
+        edition = "2018";
+        readme = "README.md";
+        sha256 = "0i5b0zm38knb1l0ldd77y6x82sf5y65pnhd2dz38vygaxykjcbk8";
+        libName = "perf_event_open_sys";
+        authors = [ "Jim Blandy <jimb@red-bean.com>" ];
+        dependencies = [
+          {
+            name = "libc";
+            packageId = "libc";
+          }
+        ];
+
       };
       "pin-project-lite" = rec {
         crateName = "pin-project-lite";

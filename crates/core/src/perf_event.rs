@@ -1,9 +1,8 @@
 //! This module holds `PerfCounter`, one open `perf_event_open` counter, and the kernel-facing
-//! pieces around it: what to open, the attribute struct, thread ids and the CPU's PMUs.
+//! pieces around it: what to open, thread ids and the CPU's PMUs.
 
 pub mod core_pmu;
 pub mod counter_request;
-pub mod event_attributes;
 pub mod task_id;
 pub mod thread_counters;
 
@@ -14,9 +13,9 @@ use std::{
     time::Duration,
 };
 
-use crate::{CounterError, CounterRequest, CounterResult, PerfEventAttributes, RawSample};
+use perf_event_open_sys::{bindings::PERF_FLAG_FD_CLOEXEC, perf_event_open};
 
-const PERF_FLAG_FD_CLOEXEC: libc::c_ulong = 1 << 3;
+use crate::{CounterError, CounterRequest, CounterResult, RawSample};
 
 /// # Perf Counter
 ///
@@ -31,15 +30,14 @@ impl PerfCounter {
     ///
     /// Opens a counter for `request`.
     pub fn open(request: &CounterRequest) -> CounterResult<Self> {
-        let attributes = PerfEventAttributes::build(request);
+        let mut attributes = request.build_attributes();
         let fd = unsafe {
-            libc::syscall(
-                libc::SYS_perf_event_open,
-                &attributes as *const PerfEventAttributes,
+            perf_event_open(
+                &mut attributes,
                 request.task.0,
-                -1 as libc::c_int,
-                -1 as libc::c_int,
-                PERF_FLAG_FD_CLOEXEC,
+                -1,
+                -1,
+                PERF_FLAG_FD_CLOEXEC.into(),
             )
         };
         if fd < 0 {
@@ -50,7 +48,7 @@ impl PerfCounter {
         }
 
         Ok(Self {
-            fd: unsafe { OwnedFd::from_raw_fd(fd as i32) },
+            fd: unsafe { OwnedFd::from_raw_fd(fd) },
         })
     }
 

@@ -3,6 +3,8 @@
 
 use std::{fs, path::Path};
 
+use perf_event_open_sys::bindings::PERF_PMU_TYPE_SHIFT;
+
 /// Where the kernel lists perf event sources.
 pub const EVENT_SOURCE_DEVICES: &str = "/sys/bus/event_source/devices";
 
@@ -82,4 +84,16 @@ pub enum CorePmu {
         /// The PMU's `type` from sysfs.
         pmu_type: u32,
     },
+}
+
+impl CorePmu {
+    /// # Build Config
+    ///
+    /// `event` addressed to this PMU: hybrid PMUs put their type in the upper 32 bits.
+    pub fn build_config(&self, event: u64) -> u64 {
+        match self {
+            Self::Generic => event,
+            Self::Hybrid { pmu_type } => (u64::from(*pmu_type) << PERF_PMU_TYPE_SHIFT) | event,
+        }
+    }
 }
