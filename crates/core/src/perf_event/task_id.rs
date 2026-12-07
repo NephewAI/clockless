@@ -1,6 +1,6 @@
 //! This module holds `TaskId`, a Linux thread or process id, and listing a process's threads.
 
-use std::{fmt, fs, io};
+use std::{cell::Cell, fmt, fs, io, sync::Once};
 
 /// # Task Id
 ///
@@ -11,9 +11,21 @@ pub struct TaskId(pub i32);
 impl TaskId {
     /// # Read Current Thread
     ///
-    /// The calling thread's id. It isn't cached, since a forked child would inherit the cache.
+    /// The calling thread's id, cached per thread. A fork handler clears the cache in the child,
+    /// which would otherwise inherit its parent's id.
     pub fn read_current_thread() -> Self {
-        Self(unsafe { libc::gettid() })
+        let cached = CACHED_THREAD.get();
+        if cached != 0 {
+            return Self(cached);
+        }
+
+        static REGISTER_FORK_HANDLER: Once = Once::new();
+        REGISTER_FORK_HANDLER.call_once(|| unsafe {
+            libc::pthread_atfork(None, None, Some(forget_cached_thread));
+        });
+        let thread = unsafe { libc::gettid() };
+        CACHED_THREAD.set(thread);
+        Self(thread)
     }
 
     /// # Read Current Process
@@ -39,6 +51,15 @@ impl TaskId {
         }
         Ok(threads)
     }
+}
+
+thread_local! {
+    static CACHED_THREAD: Cell<i32> = const { Cell::new(0) };
+}
+
+/// Runs in a forked child, on its only thread.
+extern "C" fn forget_cached_thread() {
+    CACHED_THREAD.set(0);
 }
 
 impl fmt::Display for TaskId {
