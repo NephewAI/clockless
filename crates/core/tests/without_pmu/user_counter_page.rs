@@ -182,12 +182,12 @@ fn reads_the_page_and_hardware_counter_it_names(
     raw: u64,
     cycles: u64,
 ) {
-    let page = fields.build_page();
+    let mut page = fields.build_page();
     let asked = Cell::new(None);
     // SAFETY: the page is a live box that nothing writes during the read.
     let sample = unsafe {
         read_counter_page(
-            NonNull::from(&*page),
+            NonNull::from(&mut *page),
             |counter| {
                 asked.set(Some(counter));
                 raw
@@ -196,7 +196,10 @@ fn reads_the_page_and_hardware_counter_it_names(
         )
     };
 
-    prop_assert_eq!(sample, Some(fields.expect_sample(raw, cycles)));
+    prop_assert_eq!(
+        sample.map(RawSample::from),
+        Some(fields.expect_sample(raw, cycles))
+    );
     prop_assert_eq!(asked.get(), fields.index.checked_sub(1));
 }
 
@@ -216,7 +219,7 @@ fn refuses_pages_without_user_access(
     // SAFETY: the page is a live box that nothing writes during the read.
     let sample = unsafe {
         read_counter_page(
-            NonNull::from(&*page),
+            NonNull::from(&mut *page),
             |_| {
                 asked.set(true);
                 0
@@ -258,7 +261,10 @@ fn retries_until_no_write_lands_during_the_read(
     // SAFETY: `page` came from `Box::leak`, and the read is over.
     drop(unsafe { Box::from_raw(page.as_ptr()) });
 
-    prop_assert_eq!(sample, Some(last.expect_sample(raw, cycles)));
+    prop_assert_eq!(
+        sample.map(RawSample::from),
+        Some(last.expect_sample(raw, cycles))
+    );
 }
 
 /// A writer on another CPU never yields a torn reading. The real writer is the kernel on the
@@ -301,10 +307,12 @@ fn never_tears_a_reading_while_another_thread_writes() {
             let Some(sample) = (unsafe { read_counter_page(page, |_| 0, || 0) }) else {
                 panic!("the page stopped allowing user reads");
             };
-            let enabled = sample.time_enabled.as_nanos() as u64;
-            assert_eq!(sample.value, enabled, "torn reading: {sample:?}");
             assert_eq!(
-                sample.time_running, sample.time_enabled,
+                sample.value, sample.enabled_nanos,
+                "torn reading: {sample:?}"
+            );
+            assert_eq!(
+                sample.running_nanos, sample.enabled_nanos,
                 "torn reading: {sample:?}"
             );
             reads += 1;

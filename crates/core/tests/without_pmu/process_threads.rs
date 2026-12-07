@@ -218,6 +218,7 @@ fn reports_a_missing_process() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "Miri fakes thread ids, so they aren't in /proc")]
 fn lists_this_process_and_its_thread() -> Result<()> {
     let threads = TaskId::read_current_process().list_threads()?;
     assert!(threads.contains(&TaskId::read_current_thread()));
@@ -248,6 +249,7 @@ fn opens_a_process_whose_main_thread_exited() -> Result<()> {
 
 /// A forked child must not reuse the parent's thread id, or its thread counters count the parent.
 #[test]
+#[cfg_attr(miri, ignore = "Miri can't fork")]
 fn reads_the_child_thread_id_after_fork() {
     assert_eq!(
         fork_and_check_child_thread_id(),
@@ -340,6 +342,7 @@ fn reads_every_thread_its_own_id(#[strategy = 1usize..16] threads: usize) {
 
 /// Forking from a thread other than the main one must also leave the child its own id.
 #[test]
+#[cfg_attr(miri, ignore = "Miri can't fork")]
 fn reads_the_child_thread_id_after_forking_from_a_spawned_thread() -> Result<()> {
     let status = std::thread::spawn(fork_and_check_child_thread_id)
         .join()

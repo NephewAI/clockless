@@ -69,7 +69,8 @@ impl UserCounterPage {
         // page while it allows `rdpmc`.
         return unsafe {
             read_counter_page(self.page, read_performance_counter, read_timestamp_counter)
-        };
+        }
+        .map(RawSample::from);
         #[cfg(not(target_arch = "x86_64"))]
         return None;
     }
@@ -130,6 +131,29 @@ impl PageClock {
     }
 }
 
+/// # Page Reading
+///
+/// What a read of the page gives, in the page's own units.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PageReading {
+    /// The counter's value.
+    pub value: u64,
+    /// Nanoseconds the counter was enabled.
+    pub enabled_nanos: u64,
+    /// Nanoseconds it was on the hardware.
+    pub running_nanos: u64,
+}
+
+impl From<PageReading> for RawSample {
+    fn from(reading: PageReading) -> Self {
+        Self {
+            value: reading.value,
+            time_enabled: Duration::from_nanos(reading.enabled_nanos),
+            time_running: Duration::from_nanos(reading.running_nanos),
+        }
+    }
+}
+
 /// # Sign Extend Counter
 ///
 /// A hardware counter's raw `rdpmc` value as signed, keeping only its low `width` bits.
@@ -149,13 +173,15 @@ pub fn sign_extend_counter(raw: u64, width: u16) -> i64 {
 /// # Safety
 ///
 /// `page` must point to a readable, aligned `perf_event_mmap_page` for the whole call, that's
-/// only written with atomic or kernel stores, and `read_counter` must be safe to call with any
-/// counter number the page names while it allows user-space reads.
+/// only written with atomic or kernel stores. Its fields are read through atomics, which allow
+/// interior mutation, so `page` must come from a mapping or a mutable borrow, not a shared
+/// reference. `read_counter` must be safe to call with any counter number the page names while
+/// it allows user-space reads.
 pub unsafe fn read_counter_page(
     page: NonNull<perf_event_mmap_page>,
     mut read_counter: impl FnMut(u32) -> u64,
     mut read_cycles: impl FnMut() -> u64,
-) -> Option<RawSample> {
+) -> Option<PageReading> {
     let page = page.as_ptr();
     macro_rules! field {
         ($($path:ident).+) => { field!($($path).+; Ordering::Relaxed) };
@@ -211,10 +237,10 @@ pub unsafe fn read_counter_page(
         fence(Ordering::Acquire);
         let unchanged: u32 = field!(lock);
         if unchanged == sequence {
-            return Some(RawSample {
+            return Some(PageReading {
                 value: count as u64,
-                time_enabled: Duration::from_nanos(enabled.wrapping_add(delta)),
-                time_running: Duration::from_nanos(running),
+                enabled_nanos: enabled.wrapping_add(delta),
+                running_nanos: running,
             });
         }
     }
