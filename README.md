@@ -60,7 +60,8 @@ Each counter takes one hardware counter per thread (one per core type on hybrid 
 with more open counters than the PMU has (often 4–6) gets multiplexed.
 
 `start()` and `read()` add a small, constant number of instructions. Thread counters read with
-`rdpmc` on x86-64, with no syscall: about 250 ns per `start()` and `stop()` on a Zen 5.
+`rdpmc` on x86-64 where the kernel and hypervisor allow it (StarSling's KVM doesn't), with no
+syscall: about 250 ns per `start()` and `stop()` on a Zen 5, 3–4 times faster than `read()`.
 
 ## Repeatable counts
 
