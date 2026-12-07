@@ -33,7 +33,7 @@ jobs:
       - name: Publish the platform packages, then the main package
         run: |
           for package in clockless-linux-x64-gnu clockless-linux-arm64-gnu clockless; do
-            npm publish --provenance "result/$package"
+            npm publish --provenance "./result/$package"
           done
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
