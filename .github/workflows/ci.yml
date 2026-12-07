@@ -29,6 +29,7 @@ jobs:
 
       - uses: DeterminateSystems/nix-installer-action@v23
         with:
+          determinate: false
           extra-conf: |
             extra-substituters = file://${{ steps.nix-cache.outputs.path }}?trusted=true
 
