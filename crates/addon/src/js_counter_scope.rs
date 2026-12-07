@@ -1,5 +1,5 @@
 //! This module holds `JsCounterScope`, what JavaScript asks to count, and its translation into a
-//! `CounterTarget`.
+//! `CounterTarget`; `JsScopeKind` is the kind of target.
 
 use instruction_counter_core::{CounterTarget, InheritMode, TaskId};
 use napi::bindgen_prelude::*;
@@ -10,8 +10,8 @@ use napi_derive::napi;
 /// What JavaScript asked to count.
 #[napi(object)]
 pub struct JsCounterScope {
-    /// `thread`, `process` or `pid`.
-    pub scope: String,
+    /// Which kind of target.
+    pub scope: JsScopeKind,
     /// The process to attach to, for `pid`.
     pub pid: Option<i32>,
     /// Whether forked processes are counted too; defaults to true.
@@ -29,24 +29,33 @@ impl JsCounterScope {
             InheritMode::ThreadsOnly
         };
 
-        match (self.scope.as_str(), self.pid) {
-            ("thread", _) => Ok(CounterTarget::CurrentThread),
-            ("process", _) => Ok(CounterTarget::Process {
+        match (&self.scope, self.pid) {
+            (JsScopeKind::Thread, _) => Ok(CounterTarget::CurrentThread),
+            (JsScopeKind::Process, _) => Ok(CounterTarget::Process {
                 process: TaskId::read_current_process(),
                 inherit,
             }),
-            ("pid", Some(pid)) if pid > 0 => Ok(CounterTarget::Process {
+            (JsScopeKind::Pid, Some(pid)) if pid > 0 => Ok(CounterTarget::Process {
                 process: TaskId(pid),
                 inherit,
             }),
-            ("pid", _) => Err(Error::new(
+            (JsScopeKind::Pid, _) => Err(Error::new(
                 "invalid-scope".to_string(),
                 "pid must be a positive integer",
             )),
-            (other, _) => Err(Error::new(
-                "invalid-scope".to_string(),
-                format!("unknown scope {other:?}"),
-            )),
         }
     }
+}
+
+/// # JS Scope Kind
+///
+/// Which kind of target JavaScript asked for: `"thread"`, `"process"` or `"pid"`.
+#[napi(string_enum = "lowercase")]
+pub enum JsScopeKind {
+    /// The calling thread.
+    Thread,
+    /// Every thread of this process.
+    Process,
+    /// Every thread of the process in `pid`.
+    Pid,
 }
