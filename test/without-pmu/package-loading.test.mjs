@@ -59,3 +59,13 @@ test("rejects invalid scopes before touching the addon", () => {
     );
   }
 });
+
+test("rejects pids beyond the 32-bit range instead of wrapping them to another process", () => {
+  for (const pid of [2 ** 31, 2 ** 32 + process.pid]) {
+    assert.throws(
+      () => counterApi.openCounter({ scope: "pid", pid }),
+      (error) => error instanceof counterApi.CounterUsageError && error.code === "invalid-scope",
+      String(pid),
+    );
+  }
+});

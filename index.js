@@ -2,6 +2,8 @@ const { join } = require("node:path");
 
 const SUPPORTED_ARCHES = { x64: "x64", arm64: "arm64" };
 const SCOPES = new Set(["thread", "process", "pid"]);
+// The addon takes pids as i32; Node-API would wrap larger numbers onto another pid.
+const MAX_PID = 2 ** 31 - 1;
 const DISPOSE = Symbol.dispose ?? Symbol.for("nodejs.dispose");
 
 /** Opens a counter; throws `CounterOpenError` with the OS's reason if it can't. */
@@ -107,8 +109,11 @@ function validateScope(scope) {
       'scope must be { scope: "thread" | "process" | "pid" }',
     );
   }
-  if (scope.scope === "pid" && !(Number.isInteger(scope.pid) && scope.pid > 0)) {
-    throw new CounterUsageError("invalid-scope", "pid must be a positive integer");
+  if (
+    scope.scope === "pid" &&
+    !(Number.isInteger(scope.pid) && scope.pid > 0 && scope.pid <= MAX_PID)
+  ) {
+    throw new CounterUsageError("invalid-scope", `pid must be an integer from 1 to ${MAX_PID}`);
   }
   if (scope.children !== undefined && typeof scope.children !== "boolean") {
     throw new CounterUsageError("invalid-scope", "children must be a boolean");
