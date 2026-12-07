@@ -1,4 +1,4 @@
-//! This module holds `SampleSource`, where `CounterState` gets its samples from, and
+//! This module holds `SampleSource`, where `InstructionCounter` gets its samples from, and
 //! `OpenedCounters`, the real source backed by open perf counters.
 
 use crate::{

@@ -1,7 +1,6 @@
 //! This module holds `InstructionCounter`, the crate's main type, and the pieces it is built from.
 
 pub mod counter_samples;
-pub mod counter_state;
 pub mod counter_target;
 pub mod process_threads;
 pub mod sample_source;
@@ -9,15 +8,22 @@ pub mod sample_source;
 use tracing::debug;
 
 use crate::{
-    CorePmuSet, CounterResult, CounterState, CounterTarget, OpenedCounters, SummedSample, TaskId,
+    CorePmuSet, CounterError, CounterResult, CounterTarget, OpenedCounters, RawSample,
+    SampleSource, SummedSample, TaskId,
 };
 
 /// # Instruction Counter
 ///
 /// Counts user-space instructions for a target. Counting runs from `new`, `start` takes the
-/// baseline, and dropping the counter closes its fds.
-pub struct InstructionCounter {
-    state: CounterState<OpenedCounters>,
+/// baseline, and dropping the counter closes its fds. `S` is where samples come from: real
+/// counters, or a fake in tests.
+pub struct InstructionCounter<S = OpenedCounters> {
+    source: S,
+    phase: CounterPhase,
+    owner_thread: Option<TaskId>,
+    baseline: Vec<RawSample>,
+    current: Vec<RawSample>,
+    deltas: Vec<RawSample>,
 }
 
 impl InstructionCounter {
@@ -26,18 +32,33 @@ impl InstructionCounter {
     /// Opens counters for `target` on every core PMU.
     pub fn new(target: CounterTarget) -> CounterResult<Self> {
         let pmus = CorePmuSet::detect_system();
-        let events = OpenedCounters::open(target, &pmus).inspect_err(|error| {
+        let counters = OpenedCounters::open(target, &pmus).inspect_err(|error| {
             debug!(scope = ?target, %error, "counter failed to open");
         })?;
-        debug!(scope = ?target, threads = events.count_threads(), hybrid = pmus.is_hybrid(), "counter opened");
+        debug!(scope = ?target, threads = counters.count_threads(), hybrid = pmus.is_hybrid(), "counter opened");
 
-        let owner = match target {
+        let owner_thread = match target {
             CounterTarget::CurrentThread => Some(TaskId::read_current_thread()),
             CounterTarget::Process { .. } => None,
         };
-        Ok(Self {
-            state: CounterState::create(events, owner),
-        })
+        Ok(Self::from_source(counters, owner_thread))
+    }
+}
+
+impl<S: SampleSource> InstructionCounter<S> {
+    /// # From Source
+    ///
+    /// A counter over any sample source. `owner_thread` restricts every call to that thread,
+    /// as thread counters must be read in-thread.
+    pub fn from_source(source: S, owner_thread: Option<TaskId>) -> Self {
+        Self {
+            source,
+            phase: CounterPhase::Idle,
+            owner_thread,
+            baseline: Vec::new(),
+            current: Vec::new(),
+            deltas: Vec::new(),
+        }
     }
 
     /// # Measure Work
@@ -62,22 +83,56 @@ impl InstructionCounter {
 
     /// # Start Counting
     ///
-    /// Takes the baseline that `read` and `stop` measure from.
+    /// Takes the baseline that `read` and `stop` measure from. It's the last step, so nothing
+    /// after it is counted.
     pub fn start(&mut self) -> CounterResult<()> {
-        self.state.start_counting(TaskId::read_current_thread())
+        self.check_owner()?;
+        self.source.read_thread_samples(&mut self.baseline)?;
+        self.phase = CounterPhase::Running;
+        Ok(())
     }
 
     /// # Read Count
     ///
-    /// Instructions since `start`, without stopping. After `stop`, the frozen reading.
+    /// Instructions since `start`, without stopping; after `stop`, the frozen reading. It reads
+    /// first, so the arithmetic after it isn't counted.
     pub fn read(&mut self) -> CounterResult<SummedSample> {
-        self.state.read_delta(TaskId::read_current_thread())
+        self.check_owner()?;
+        match self.phase {
+            CounterPhase::Idle => Err(CounterError::NotStarted),
+            CounterPhase::Stopped(final_reading) => Ok(final_reading),
+            CounterPhase::Running => {
+                self.source.read_thread_samples(&mut self.current)?;
+                RawSample::subtract_every_thread(&self.current, &self.baseline, &mut self.deltas)?;
+                SummedSample::sum_threads(&self.deltas)
+            }
+        }
     }
 
     /// # Stop Counting
     ///
     /// Freezes and returns the reading since `start`.
     pub fn stop(&mut self) -> CounterResult<SummedSample> {
-        self.state.stop_counting(TaskId::read_current_thread())
+        let reading = self.read()?;
+        self.phase = CounterPhase::Stopped(reading);
+        Ok(reading)
     }
+
+    fn check_owner(&self) -> CounterResult<()> {
+        let caller = TaskId::read_current_thread();
+        match self.owner_thread {
+            Some(owner) if owner != caller => Err(CounterError::WrongThread { owner, caller }),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// # Counter Phase
+///
+/// Where a counter is between `start` and `stop`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CounterPhase {
+    Idle,
+    Running,
+    Stopped(SummedSample),
 }

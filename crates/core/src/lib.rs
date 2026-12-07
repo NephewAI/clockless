@@ -24,7 +24,6 @@ pub use counter_error::{CounterError, CounterResult, describe_errno};
 pub use instruction_counter::{
     InstructionCounter,
     counter_samples::{MAX_SAFE_NUMBER, RawSample, SummedSample, convert_to_safe_number},
-    counter_state::{CounterPhase, CounterState},
     counter_target::CounterTarget,
     process_threads::{MAX_OPEN_ATTEMPTS, open_every_thread},
     sample_source::{OpenedCounters, SampleSource},

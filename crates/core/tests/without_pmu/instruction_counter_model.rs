@@ -1,14 +1,12 @@
-//! The start, read and stop state machine, checked against a reference model.
+//! `InstructionCounter`'s start, read and stop, over a fake sample source, checked against a
+//! reference model.
 
-use std::time::Duration;
+use std::{thread, time::Duration};
 
 use instruction_counter_core::{
-    CounterError, CounterResult, CounterState, RawSample, SampleSource, TaskId,
+    CounterError, CounterResult, InstructionCounter, RawSample, SampleSource, TaskId,
 };
 use proptest::{collection::vec, prelude::*, property_test};
-
-const OWNER: TaskId = TaskId(7);
-const STRANGER: TaskId = TaskId(8);
 
 /// # Stepping Source
 ///
@@ -66,13 +64,14 @@ fn matches_the_reference_model(
     #[strategy = 1u64..1000] step: u64,
     #[strategy = vec(any_operation(), 0..60)] operations: Vec<CounterOperation>,
 ) {
-    let mut counter = CounterState::create(SteppingSource { total: 0, step }, Some(OWNER));
+    let source = SteppingSource { total: 0, step };
+    let mut counter = InstructionCounter::from_source(source, Some(TaskId::read_current_thread()));
     let mut model = CounterModel::default();
 
     for operation in operations {
         match operation {
             CounterOperation::Start => {
-                counter.start_counting(OWNER)?;
+                counter.start()?;
                 model.total += step;
                 model.baseline = Some(model.total);
                 model.frozen = None;
@@ -80,9 +79,9 @@ fn matches_the_reference_model(
             CounterOperation::Read | CounterOperation::Stop => {
                 let stopping = matches!(operation, CounterOperation::Stop);
                 let result = if stopping {
-                    counter.stop_counting(OWNER)
+                    counter.stop()
                 } else {
-                    counter.read_delta(OWNER)
+                    counter.read()
                 };
 
                 match (model.frozen, model.baseline) {
@@ -100,13 +99,12 @@ fn matches_the_reference_model(
                 }
             }
             CounterOperation::ReadFromOtherThread => {
-                let rejected = matches!(
-                    counter.read_delta(STRANGER),
-                    Err(CounterError::WrongThread {
-                        owner: OWNER,
-                        caller: STRANGER
-                    })
-                );
+                let rejected = thread::scope(|scope| {
+                    scope
+                        .spawn(|| matches!(counter.read(), Err(CounterError::WrongThread { .. })))
+                        .join()
+                        .unwrap_or(false)
+                });
                 prop_assert!(rejected, "a read from another thread was allowed");
             }
         }
