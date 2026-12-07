@@ -57,8 +57,12 @@ impl SampleSource for OpenedCounters {
     fn read_thread_samples(&mut self, into: &mut Vec<RawSample>) -> CounterResult<()> {
         into.clear();
         for thread in &self.threads {
-            let mut merged = RawSample::default();
-            for counter in &thread.counters {
+            let mut counters = thread.counters.iter();
+            let mut merged = match counters.next() {
+                Some(first) => first.read_sample()?,
+                None => RawSample::default(),
+            };
+            for counter in counters {
                 merged = merged.merge_pmu_sample(&counter.read_sample()?)?;
             }
             into.push(merged);
