@@ -1,12 +1,16 @@
-//! `InstructionCounter`'s start, read and stop, over a fake sample source, checked against a
-//! reference model.
+//! `InstructionCounter`'s start, read and stop, over a fake sample source whose reads may fail,
+//! checked against a reference model.
 
-use std::{thread, time::Duration};
+use std::{collections::BTreeSet, thread, time::Duration};
 
 use instruction_counter_core::{
     CounterError, CounterResult, InstructionCounter, RawSample, SampleSource, TaskId,
 };
-use proptest::{collection::vec, prelude::*, property_test};
+use proptest::{
+    collection::{btree_set, vec},
+    prelude::*,
+    property_test,
+};
 
 /// # Stepping Source
 ///
@@ -31,17 +35,18 @@ impl SampleSource for SteppingSource {
 
 /// # Failing Source
 ///
-/// A `SteppingSource` whose read number `fail_on` fails before filling `into`, like a failed `read()`.
+/// A `SteppingSource` whose reads numbered in `failing` (from 1) fail before filling `into`, like a
+/// failed `read()`.
 struct FailingSource {
     inner: SteppingSource,
     reads: usize,
-    fail_on: usize,
+    failing: BTreeSet<usize>,
 }
 
 impl SampleSource for FailingSource {
     fn read_thread_samples(&mut self, into: &mut Vec<RawSample>) -> CounterResult<()> {
         self.reads += 1;
-        if self.reads == self.fail_on {
+        if self.failing.contains(&self.reads) {
             into.clear();
             return Err(CounterError::CounterReadFailed(
                 std::io::Error::from_raw_os_error(libc::EIO),
@@ -70,6 +75,7 @@ struct CounterModel {
     total: u64,
     baseline: Option<u64>,
     frozen: Option<u64>,
+    reads: usize,
 }
 
 fn any_operation() -> impl Strategy<Value = CounterOperation> {
@@ -85,15 +91,26 @@ fn any_operation() -> impl Strategy<Value = CounterOperation> {
 fn matches_the_reference_model(
     #[strategy = 1u64..1000] step: u64,
     #[strategy = vec(any_operation(), 0..60)] operations: Vec<CounterOperation>,
+    #[strategy = btree_set(1usize..60, 0..12)] failing: BTreeSet<usize>,
 ) {
-    let source = SteppingSource { total: 0, step };
+    let source = FailingSource {
+        inner: SteppingSource { total: 0, step },
+        reads: 0,
+        failing: failing.clone(),
+    };
     let mut counter = InstructionCounter::from_source(source, Some(TaskId::read_current_thread()));
     let mut model = CounterModel::default();
 
     for operation in operations {
         match operation {
             CounterOperation::Start => {
-                counter.start()?;
+                model.reads += 1;
+                let result = counter.start();
+                if failing.contains(&model.reads) {
+                    prop_assert!(matches!(result, Err(CounterError::CounterReadFailed(_))));
+                    continue;
+                }
+                result?;
                 model.total += step;
                 model.baseline = Some(model.total);
                 model.frozen = None;
@@ -108,7 +125,12 @@ fn matches_the_reference_model(
 
                 match (model.frozen, model.baseline) {
                     (Some(frozen), _) => prop_assert_eq!(result?.instructions, frozen),
+                    (None, Some(_)) if failing.contains(&(model.reads + 1)) => {
+                        model.reads += 1;
+                        prop_assert!(matches!(result, Err(CounterError::CounterReadFailed(_))));
+                    }
                     (None, Some(baseline)) => {
+                        model.reads += 1;
                         model.total += step;
                         let reading = result?;
                         prop_assert_eq!(reading.instructions, model.total - baseline);
@@ -139,7 +161,7 @@ fn keeps_the_previous_baseline_when_a_restart_fails() -> CounterResult<()> {
     let source = FailingSource {
         inner: SteppingSource { total: 0, step: 10 },
         reads: 0,
-        fail_on: 2,
+        failing: BTreeSet::from([2]),
     };
     let mut counter = InstructionCounter::from_source(source, None);
 
