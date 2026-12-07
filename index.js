@@ -11,11 +11,6 @@ const INVALID_SCOPE_CODES = new Set([
   "BooleanExpected",
 ]);
 const DISPOSE = Symbol.dispose ?? Symbol.for("nodejs.dispose");
-// Operations the native counter function takes.
-const START = 0;
-const READ = 1;
-const STOP = 2;
-const CLOSE = 3;
 
 /** Opens a counter; throws `CounterOpenError` with the OS's reason if it can't. */
 function openCounter(scope, options) {
@@ -35,13 +30,19 @@ function openCounter(scope, options) {
 
 class InstructionCounter {
   #binding;
-  #run;
+  #nativeStart;
+  #nativeRead;
+  #nativeStop;
+  #nativeClose;
   #allowMultiplexed;
   #measuring = false;
 
-  constructor(binding, run, allowMultiplexed) {
+  constructor(binding, native, allowMultiplexed) {
     this.#binding = binding;
-    this.#run = run;
+    this.#nativeStart = native.start;
+    this.#nativeRead = native.read;
+    this.#nativeStop = native.stop;
+    this.#nativeClose = native.close;
     this.#allowMultiplexed = allowMultiplexed;
   }
 
@@ -52,7 +53,7 @@ class InstructionCounter {
 
   read() {
     try {
-      this.#run(READ);
+      this.#nativeRead();
     } catch (error) {
       throw wrapNativeError(CounterUsageError, error);
     }
@@ -93,7 +94,7 @@ class InstructionCounter {
   }
 
   close() {
-    this.#run(CLOSE);
+    this.#nativeClose();
   }
 
   [DISPOSE]() {
@@ -102,7 +103,7 @@ class InstructionCounter {
 
   #start() {
     try {
-      this.#run(START);
+      this.#nativeStart();
     } catch (error) {
       throw wrapNativeError(CounterUsageError, error);
     }
@@ -110,7 +111,7 @@ class InstructionCounter {
 
   #stop() {
     try {
-      this.#run(STOP);
+      this.#nativeStop();
     } catch (error) {
       throw wrapNativeError(CounterUsageError, error);
     }
@@ -128,7 +129,7 @@ class InstructionCounter {
     }
   }
 
-  // The native function writes each reading into one array per thread: instructions, enabled ns,
+  // The native functions write each reading into one array per thread: instructions, enabled ns,
   // running ns, and 1 when multiplexed. It's read straight after the call that filled it.
   #takeReading() {
     const slots = this.#binding.reading;
