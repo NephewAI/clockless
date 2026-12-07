@@ -53,8 +53,10 @@ Attaching by pid works unprivileged at `perf_event_paranoid` 2, with Yama `ptrac
 ```
 
 Only user-space instructions are counted (kernel and hypervisor excluded). Counts are never
-scaled. If the kernel multiplexed the counter (`timeRunningNs !== timeEnabledNs`, the count
-is incomplete), `read()` and `stop()` throw `MultiplexedReadError`. Pass
+scaled. If the kernel multiplexed the counter (`timeRunningNs < timeEnabledNs`, the count is
+incomplete), `read()` and `stop()` throw `MultiplexedReadError`. Running can come out a few
+microseconds ahead of enabled, because the kernel reads the two clocks a moment apart; that isn't
+multiplexing and isn't flagged. Pass
 `openCounter(scope, { allowMultiplexed: true })` to get the flagged reading instead.
 
 Each counter uses one hardware counter per thread, or one per core type on hybrid CPUs such

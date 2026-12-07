@@ -67,9 +67,11 @@ pub struct RawSample {
 impl RawSample {
     /// # Is Multiplexed
     ///
-    /// Whether the counter ran for less time than it was enabled, so its value is incomplete.
+    /// Whether the counter ran for less time than it was enabled, so its value is incomplete. The
+    /// kernel reads the two clocks a moment apart, so running can come out slightly ahead; that's
+    /// not multiplexing.
     pub fn is_multiplexed(&self) -> bool {
-        self.time_running != self.time_enabled
+        self.time_running < self.time_enabled
     }
 
     /// # Merge PMU Sample

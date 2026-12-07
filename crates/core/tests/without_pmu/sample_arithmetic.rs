@@ -124,12 +124,26 @@ fn flags_the_sum_when_any_thread_is_multiplexed(
     );
 }
 
+/// Multiplexing only ever leaves a counter running for less time than it was enabled. Running ahead
+/// of enabled is the kernel's two clocks being read a moment apart, not a lost count.
 #[property_test]
-fn flags_a_thread_when_running_differs_from_enabled(#[strategy = any_sample()] sample: RawSample) {
+fn flags_a_thread_only_when_running_falls_short_of_enabled(
+    #[strategy = any_sample()] sample: RawSample,
+) {
     prop_assert_eq!(
         sample.is_multiplexed(),
-        sample.time_running != sample.time_enabled
+        sample.time_running < sample.time_enabled
     );
+}
+
+#[test]
+fn leaves_running_slightly_ahead_of_enabled_unflagged() {
+    let skewed = RawSample {
+        value: 232_192_492,
+        time_enabled: Duration::from_nanos(52_283_049),
+        time_running: Duration::from_nanos(52_292_607),
+    };
+    assert!(!skewed.is_multiplexed());
 }
 
 #[property_test]
@@ -145,14 +159,16 @@ fn leaves_clean_threads_unflagged(
 fn merges_hybrid_pmus_cleanly_only_when_core_types_cover_enabled_time(
     #[strategy = 0u64..1 << 40] enabled: u64,
     #[strategy = 0u64..1 << 40] core_share: u64,
-    #[strategy = 0u64..1 << 20] slack: u64,
+    #[strategy = 0u64..1 << 20] shortfall: u64,
 ) {
     let on_core = core_share.min(enabled);
+    let off_core = enabled - on_core;
+    let shortfall = shortfall.min(off_core);
     let performance = build_sample(1, enabled, on_core);
-    let efficiency = build_sample(1, enabled, enabled - on_core + slack);
+    let efficiency = build_sample(1, enabled, off_core - shortfall);
 
     let merged = performance.merge_pmu_sample(&efficiency)?;
-    prop_assert_eq!(merged.is_multiplexed(), slack != 0);
+    prop_assert_eq!(merged.is_multiplexed(), shortfall != 0);
 }
 
 #[property_test]

@@ -51,7 +51,7 @@ export interface CounterReading {
   instructions: number;
   timeEnabledNs: number;
   timeRunningNs: number;
-  /** True when `timeRunningNs !== timeEnabledNs`: the count is incomplete. */
+  /** True when `timeRunningNs < timeEnabledNs`: the count is incomplete. */
   multiplexed: boolean;
 }
 
