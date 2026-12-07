@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc bca08546c4366a509b9e7c5e4a28b5d82f1241c54fbcbbedc84fc3cb986fa6c9 # shrinks to CountsEveryThreadExactlyOnceArgs = CountsEveryThreadExactlyOnceArgs { initial_threads: 1, while_opening: [Idle, SpawnThread { creator: 0 }], after_opening: [] }

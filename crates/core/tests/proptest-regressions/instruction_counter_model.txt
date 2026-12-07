@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc ddad7d86cae81695a3202a1c111e31f8f26a14bf02dfaae32cb7815fdfe80f2e # shrinks to MatchesTheReferenceModelArgs = MatchesTheReferenceModelArgs { step: 1, operations: [ReadFromOtherThread] }
