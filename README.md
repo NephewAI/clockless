@@ -129,6 +129,24 @@ by a second thread counter, so they stay steady across runs and machine load; ns
 includes the kernel's `read()` time. The profile samples user space only unless
 `HOT_PATH_EVENT=cycles` is set on a machine with `perf_event_paranoid` at 1 or below.
 
+To check the unsafe code harder, from the repository root (each step can also run alone):
+
+```sh
+nix run .#check-unsafe                 # miri, address, thread, node and kani in turn
+nix run .#check-unsafe -- miri node    # just these
+```
+
+- `miri`: core's PMU-free tests, including the page reader over fake pages, under Miri.
+- `address`: every core test, PMU ones too, under AddressSanitizer (exact-count tests skipped).
+- `thread`: core's threaded tests, including a writer racing the page reader, under
+  ThreadSanitizer.
+- `node`: the whole Node suite against an AddressSanitizer build of the addon.
+- `kani`: proofs, for every input, that the page read returns exactly what the page holds, that
+  sign extension is right, and that the clock conversion never panics. Kani installs its own
+  toolchain into `~/.cache/instruction-counter/kani` the first time.
+
+Every `unsafe` block carries a `SAFETY:` comment; clippy rejects one without.
+
 ## License
 
 MIT
