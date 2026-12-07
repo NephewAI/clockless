@@ -24,7 +24,6 @@ jobs:
           name: nix-binary-cache
           path: ~/.disks/nix-binary-cache
           size-cap: 20GB
-          access: ${{ github.ref == 'refs/heads/main' && 'read-write' || 'read-only' }}
           publish: ${{ github.ref == 'refs/heads/main' && 'on-change' || 'never' }}
 
       - uses: DeterminateSystems/nix-installer-action@v23
