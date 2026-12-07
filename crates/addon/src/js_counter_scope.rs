@@ -13,8 +13,8 @@ use crate::binding_error::BindingError;
 pub struct JsCounterScope {
     /// Which kind of target.
     pub scope: JsScopeKind,
-    /// The process to attach to, for `pid`.
-    pub pid: Option<i32>,
+    /// The process to attach to, for `pid`. It's an `f64` so napi can't wrap or truncate it.
+    pub pid: Option<f64>,
     /// Whether forked processes are counted too; defaults to true.
     pub children: Option<bool>,
 }
@@ -30,17 +30,26 @@ impl JsCounterScope {
             InheritMode::ThreadsOnly
         };
 
-        match (&self.scope, self.pid) {
-            (JsScopeKind::Thread, _) => Ok(CounterTarget::CurrentThread),
-            (JsScopeKind::Process, _) => Ok(CounterTarget::Process {
+        match self.scope {
+            JsScopeKind::Thread => Ok(CounterTarget::CurrentThread),
+            JsScopeKind::Process => Ok(CounterTarget::Process {
                 process: TaskId::read_current_process(),
                 inherit,
             }),
-            (JsScopeKind::Pid, Some(pid)) if pid > 0 => Ok(CounterTarget::Process {
-                process: TaskId(pid),
+            JsScopeKind::Pid => Ok(CounterTarget::Process {
+                process: Self::parse_pid(self.pid)?,
                 inherit,
             }),
-            (JsScopeKind::Pid, _) => Err(BindingError::InvalidPid.into()),
+        }
+    }
+
+    /// A pid that is a whole number from 1 to `i32::MAX`.
+    fn parse_pid(pid: Option<f64>) -> Result<TaskId, BindingError> {
+        match pid {
+            Some(pid) if pid.fract() == 0.0 && (1.0..=f64::from(i32::MAX)).contains(&pid) => {
+                Ok(TaskId(pid as i32))
+            }
+            _ => Err(BindingError::InvalidPid),
         }
     }
 }

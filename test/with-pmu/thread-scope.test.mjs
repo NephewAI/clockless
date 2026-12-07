@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readlinkSync } from "node:fs";
 import { test } from "node:test";
 
 import { countNearMedian } from "../support/count-statistics.mjs";
@@ -76,4 +77,18 @@ test("excludes other threads from a thread counter", needsPmu, async () => {
     reading.instructions < workerOwn / 2,
     `main ${reading.instructions} vs worker ${workerOwn}`,
   );
+});
+
+test("treats null options as none and leaves no counter open", needsPmu, () => {
+  const countPerfFds = () =>
+    readdirSync("/proc/self/fd").filter((fd) => {
+      try {
+        return readlinkSync(`/proc/self/fd/${fd}`).includes("perf_event");
+      } catch {
+        return false;
+      }
+    }).length;
+  const before = countPerfFds();
+  openCounter({ scope: "thread" }, null).close();
+  assert.equal(countPerfFds(), before);
 });

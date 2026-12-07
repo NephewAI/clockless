@@ -1,25 +1,31 @@
 const { join } = require("node:path");
 
 const SUPPORTED_ARCHES = { x64: "x64", arm64: "arm64" };
-const SCOPES = new Set(["thread", "process", "pid"]);
-// The addon takes pids as i32; Node-API would wrap larger numbers onto another pid.
-const MAX_PID = 2 ** 31 - 1;
+// Codes for a malformed scope: napi's argument conversion errors, and the addon's own check.
+const INVALID_SCOPE_CODES = new Set([
+  "invalid-scope",
+  "InvalidArg",
+  "ObjectExpected",
+  "StringExpected",
+  "NumberExpected",
+  "BooleanExpected",
+]);
 const DISPOSE = Symbol.dispose ?? Symbol.for("nodejs.dispose");
 
 /** Opens a counter; throws `CounterOpenError` with the OS's reason if it can't. */
-function openCounter(scope, options = {}) {
-  validateScope(scope);
+function openCounter(scope, options) {
+  const allowMultiplexed = options?.allowMultiplexed === true;
   const binding = loadNativeBinding();
+  let native;
   try {
-    const native = binding.openNativeCounter({
-      scope: scope.scope,
-      pid: scope.pid,
-      children: scope.children,
-    });
-    return new InstructionCounter(native, options.allowMultiplexed === true);
+    native = binding.openNativeCounter(scope ?? {});
   } catch (error) {
+    if (INVALID_SCOPE_CODES.has(error?.code)) {
+      throw new CounterUsageError("invalid-scope", error.message);
+    }
     throw wrapNativeError(CounterOpenError, error);
   }
+  return new InstructionCounter(native, allowMultiplexed);
 }
 
 class InstructionCounter {
@@ -99,24 +105,6 @@ class CounterUsageError extends Error {
     super(message);
     this.name = "CounterUsageError";
     this.code = code;
-  }
-}
-
-function validateScope(scope) {
-  if (!scope || typeof scope !== "object" || !SCOPES.has(scope.scope)) {
-    throw new CounterUsageError(
-      "invalid-scope",
-      'scope must be { scope: "thread" | "process" | "pid" }',
-    );
-  }
-  if (
-    scope.scope === "pid" &&
-    !(Number.isInteger(scope.pid) && scope.pid > 0 && scope.pid <= MAX_PID)
-  ) {
-    throw new CounterUsageError("invalid-scope", `pid must be an integer from 1 to ${MAX_PID}`);
-  }
-  if (scope.children !== undefined && typeof scope.children !== "boolean") {
-    throw new CounterUsageError("invalid-scope", "children must be a boolean");
   }
 }
 

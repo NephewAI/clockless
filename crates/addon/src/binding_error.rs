@@ -16,8 +16,8 @@ pub enum BindingError {
     #[strum(serialize = "closed")]
     CounterClosed,
 
-    /// A `pid` scope came without a positive pid.
-    #[error("pid must be a positive integer")]
+    /// A `pid` scope came without a whole pid from 1 to `i32::MAX`.
+    #[error("pid must be an integer from 1 to 2147483647")]
     #[strum(serialize = "invalid-scope")]
     InvalidPid,
 }

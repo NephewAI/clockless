@@ -41,7 +41,7 @@ test("fails to open with addon-missing on unsupported architectures", () => {
   });
 });
 
-test("rejects invalid scopes before touching the addon", () => {
+test("rejects invalid scopes as usage errors", () => {
   const invalid = [
     undefined,
     {},
@@ -66,6 +66,30 @@ test("rejects pids beyond the 32-bit range instead of wrapping them to another p
       () => counterApi.openCounter({ scope: "pid", pid }),
       (error) => error instanceof counterApi.CounterUsageError && error.code === "invalid-scope",
       String(pid),
+    );
+  }
+});
+
+test("rejects pids the addon would wrap even when it's called directly", () => {
+  const addonPath =
+    process.env.IC_ADDON_PATH ??
+    require.resolve(`../../instruction-counter.linux-${process.arch}-gnu.node`);
+  const binding = require(addonPath);
+  for (const pid of [0, 1.5, 2 ** 31, 2 ** 32 + process.pid]) {
+    assert.throws(
+      () => binding.openNativeCounter({ scope: "pid", pid }).closeCounter(),
+      (error) => error.code === "invalid-scope",
+      String(pid),
+    );
+  }
+});
+
+test("rejects a pid on scopes that don't take one", () => {
+  for (const scope of ["thread", "process"]) {
+    assert.throws(
+      () => counterApi.openCounter({ scope, pid: "7" }).close(),
+      (error) => error instanceof counterApi.CounterUsageError && error.code === "invalid-scope",
+      scope,
     );
   }
 });
