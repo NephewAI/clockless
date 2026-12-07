@@ -223,3 +223,25 @@ fn opens_a_process_whose_main_thread_exited() -> Result<()> {
     assert_eq!(opened, vec![TaskId(101)]);
     Ok(())
 }
+
+/// A forked child must not reuse the parent's thread id, or its thread counters count the parent.
+#[test]
+fn reads_the_child_thread_id_after_fork() -> Result<()> {
+    // Read it once first, so any per-thread cache is filled before forking.
+    TaskId::read_current_thread();
+    let child = unsafe { libc::fork() };
+    assert!(child >= 0, "fork failed");
+    if child == 0 {
+        let correct = TaskId::read_current_thread() == TaskId(unsafe { libc::gettid() });
+        unsafe { libc::_exit(i32::from(!correct)) };
+    }
+
+    let mut status = 0;
+    assert_eq!(unsafe { libc::waitpid(child, &mut status, 0) }, child);
+    assert_eq!(
+        libc::WEXITSTATUS(status),
+        0,
+        "the child read its parent's thread id"
+    );
+    Ok(())
+}

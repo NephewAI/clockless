@@ -11,12 +11,9 @@ pub struct TaskId(pub i32);
 impl TaskId {
     /// # Read Current Thread
     ///
-    /// The calling thread's id, cached per thread so repeated calls skip the syscall.
+    /// The calling thread's id. It isn't cached, since a forked child would inherit the cache.
     pub fn read_current_thread() -> Self {
-        thread_local! {
-            static CURRENT: TaskId = TaskId(unsafe { libc::syscall(libc::SYS_gettid) } as i32);
-        }
-        CURRENT.with(|task| *task)
+        Self(unsafe { libc::gettid() })
     }
 
     /// # Read Current Process
