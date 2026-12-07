@@ -29,6 +29,28 @@ impl SampleSource for SteppingSource {
     }
 }
 
+/// # Failing Source
+///
+/// A `SteppingSource` whose read number `fail_on` fails before filling `into`, like a failed `read()`.
+struct FailingSource {
+    inner: SteppingSource,
+    reads: usize,
+    fail_on: usize,
+}
+
+impl SampleSource for FailingSource {
+    fn read_thread_samples(&mut self, into: &mut Vec<RawSample>) -> CounterResult<()> {
+        self.reads += 1;
+        if self.reads == self.fail_on {
+            into.clear();
+            return Err(CounterError::CounterReadFailed(
+                std::io::Error::from_raw_os_error(libc::EIO),
+            ));
+        }
+        self.inner.read_thread_samples(into)
+    }
+}
+
 /// # Counter Operation
 ///
 /// A call made on the counter.
@@ -109,4 +131,20 @@ fn matches_the_reference_model(
             }
         }
     }
+}
+
+/// A restart whose read fails leaves the counter running from its previous baseline.
+#[test]
+fn keeps_the_previous_baseline_when_a_restart_fails() -> CounterResult<()> {
+    let source = FailingSource {
+        inner: SteppingSource { total: 0, step: 10 },
+        reads: 0,
+        fail_on: 2,
+    };
+    let mut counter = InstructionCounter::from_source(source, None);
+
+    counter.start()?;
+    assert!(counter.start().is_err());
+    assert_eq!(counter.read()?.instructions, 10);
+    Ok(())
 }

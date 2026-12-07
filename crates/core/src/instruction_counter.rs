@@ -83,11 +83,12 @@ impl<S: SampleSource> InstructionCounter<S> {
 
     /// # Start Counting
     ///
-    /// Takes the baseline that `read` and `stop` measure from. It's the last step, so nothing
-    /// after it is counted.
+    /// Takes the baseline that `read` and `stop` measure from. It's read into a spare buffer, so
+    /// a failed restart keeps the old one, and the read is the last counted step.
     pub fn start(&mut self) -> CounterResult<()> {
         self.check_owner()?;
-        self.source.read_thread_samples(&mut self.baseline)?;
+        self.source.read_thread_samples(&mut self.current)?;
+        std::mem::swap(&mut self.baseline, &mut self.current);
         self.phase = CounterPhase::Running;
         Ok(())
     }
