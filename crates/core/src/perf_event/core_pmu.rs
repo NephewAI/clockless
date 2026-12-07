@@ -1,7 +1,7 @@
 //! This module holds `CorePmuSet`, the CPU's core PMUs: one on most machines, one per core type on
 //! hybrid CPUs, where a thread moves between performance and efficiency cores. `CorePmu` is one of them.
 
-use std::{fs, path::Path};
+use std::{fs, path::Path, sync::OnceLock};
 
 use perf_event_open_sys::bindings::PERF_PMU_TYPE_SHIFT;
 
@@ -19,9 +19,10 @@ pub struct CorePmuSet {
 impl CorePmuSet {
     /// # Detect System PMUs
     ///
-    /// The core PMUs of this machine.
-    pub fn detect_system() -> Self {
-        Self::detect_in(Path::new(EVENT_SOURCE_DEVICES))
+    /// The core PMUs of this machine, detected once, since they can't change while it runs.
+    pub fn detect_system() -> &'static Self {
+        static SYSTEM_PMUS: OnceLock<CorePmuSet> = OnceLock::new();
+        SYSTEM_PMUS.get_or_init(|| Self::detect_in(Path::new(EVENT_SOURCE_DEVICES)))
     }
 
     /// # Detect PMUs In

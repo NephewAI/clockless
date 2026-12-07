@@ -32,7 +32,7 @@ impl InstructionCounter {
     /// Opens counters for `target` on every core PMU.
     pub fn new(target: CounterTarget) -> CounterResult<Self> {
         let pmus = CorePmuSet::detect_system();
-        let counters = OpenedCounters::open(target, &pmus).inspect_err(|error| {
+        let counters = OpenedCounters::open(target, pmus).inspect_err(|error| {
             debug!(scope = ?target, %error, "counter failed to open");
         })?;
         debug!(scope = ?target, threads = counters.count_threads(), hybrid = pmus.is_hybrid(), "counter opened");
