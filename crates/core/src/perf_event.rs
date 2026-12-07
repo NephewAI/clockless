@@ -36,6 +36,8 @@ impl PerfCounter {
     /// Opens a counter for `request`.
     pub fn open(request: &CounterRequest) -> CounterResult<Self> {
         let mut attributes = request.build_attributes();
+        // SAFETY: `attributes` is a fully initialised `perf_event_attr` with its `size` set, and it
+        // outlives the call; the kernel only reads it.
         let fd = unsafe {
             perf_event_open(
                 &mut attributes,
@@ -52,6 +54,7 @@ impl PerfCounter {
             });
         }
 
+        // SAFETY: the syscall succeeded, so `fd` is a new descriptor that nothing else owns.
         let fd = unsafe { OwnedFd::from_raw_fd(fd) };
         let on_calling_thread = request.inherit == InheritMode::Disabled
             && request.task == TaskId::read_current_thread();
@@ -90,6 +93,7 @@ impl PerfCounter {
     pub fn read_sample_from_kernel(&self) -> CounterResult<RawSample> {
         let mut words = [0u64; 3];
         let size = size_of::<[u64; 3]>();
+        // SAFETY: `words` is `size` writable bytes, and `self.fd` is open for as long as `self`.
         let read = unsafe { libc::read(self.fd.as_raw_fd(), words.as_mut_ptr().cast(), size) };
 
         if read < 0 {

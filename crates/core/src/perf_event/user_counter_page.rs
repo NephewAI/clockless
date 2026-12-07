@@ -9,11 +9,11 @@ use std::{
     hint::spin_loop,
     os::fd::{AsRawFd, OwnedFd},
     ptr::{self, NonNull},
-    sync::atomic::{Ordering, compiler_fence},
+    sync::atomic::{AtomicI64, AtomicU16, AtomicU32, AtomicU64, Ordering, fence},
     time::Duration,
 };
 
-use perf_event_open_sys::bindings::perf_event_mmap_page;
+use perf_event_open_sys::bindings::{perf_event_mmap_page, perf_event_mmap_page__bindgen_ty_1};
 
 use crate::RawSample;
 
@@ -34,7 +34,10 @@ impl UserCounterPage {
         if !cfg!(target_arch = "x86_64") {
             return None;
         }
+        // SAFETY: `sysconf` only reads a configuration value.
         let length = usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+        // SAFETY: a fresh read-only shared mapping of the counter's first page; no existing memory
+        // is touched, and failure is checked below.
         let address = unsafe {
             libc::mmap(
                 ptr::null_mut(),
@@ -61,21 +64,25 @@ impl UserCounterPage {
     /// The counter's value and times, or `None` if the kernel doesn't allow reading them here.
     pub fn read_sample(&self) -> Option<RawSample> {
         #[cfg(target_arch = "x86_64")]
+        // SAFETY: `self.page` stays mapped until `self` drops, only the kernel writes it, and
+        // `read_performance_counter` is only called with counter numbers the kernel named in the
+        // page while it allows `rdpmc`.
         return unsafe {
-            read_counter_page(self.page, read_performance_counter, || {
-                std::arch::x86_64::_rdtsc()
-            })
+            read_counter_page(self.page, read_performance_counter, read_timestamp_counter)
         };
         #[cfg(not(target_arch = "x86_64"))]
         return None;
     }
 }
 
-// The page is only read through `read_sample`, and thread counters refuse other threads anyway.
+// SAFETY: the page is only ever read, through `read_sample`, and thread counters refuse to be used
+// from another thread anyway, so moving it between threads can't cause a data race.
 unsafe impl Send for UserCounterPage {}
 
 impl Drop for UserCounterPage {
     fn drop(&mut self) {
+        // SAFETY: `page` and `length` came from the `mmap` in `map`, and nothing borrows the page
+        // past `self`.
         unsafe { libc::munmap(self.page.as_ptr().cast(), self.length) };
     }
 }
@@ -134,14 +141,16 @@ pub fn sign_extend_counter(raw: u64, width: u16) -> i64 {
 /// # Read Counter Page
 ///
 /// Reads a counter's page with the seqlock protocol from `linux/perf_event.h`, retrying while a
-/// write is in progress (odd `lock`) or happened during the read. `read_counter` stands in for
+/// write is in progress (odd `lock`) or happened during the read. Every field is loaded
+/// atomically, since the kernel writes the page concurrently. `read_counter` stands in for
 /// `rdpmc`, called with the hardware counter number only while the counter is on the hardware,
 /// and `read_cycles` for `rdtsc`. `None` when the page doesn't allow user-space reads.
 ///
 /// # Safety
 ///
-/// `page` must point to a readable `perf_event_mmap_page` for the whole call, and `read_counter`
-/// must be safe to call with any counter number the page names.
+/// `page` must point to a readable, aligned `perf_event_mmap_page` for the whole call, that's
+/// only written with atomic or kernel stores, and `read_counter` must be safe to call with any
+/// counter number the page names while it allows user-space reads.
 pub unsafe fn read_counter_page(
     page: NonNull<perf_event_mmap_page>,
     mut read_counter: impl FnMut(u32) -> u64,
@@ -149,32 +158,38 @@ pub unsafe fn read_counter_page(
 ) -> Option<RawSample> {
     let page = page.as_ptr();
     macro_rules! field {
-        ($name:ident) => {
-            unsafe { ptr::read_volatile(&raw const (*page).$name) }
-        };
+        ($($path:ident).+) => { field!($($path).+; Ordering::Relaxed) };
+        ($($path:ident).+; $order:expr) => {{
+            // SAFETY: the caller guarantees `page` points to a live page; this only computes a
+            // field's address, which stays in bounds.
+            let field = unsafe { &raw const (*page).$($path).+ };
+            // SAFETY: the field is in the live page, naturally aligned in bindgen's `repr(C)`
+            // layout, and only written atomically.
+            unsafe { PageWord::load(field, $order) }
+        }};
     }
 
     loop {
-        let sequence = field!(lock);
+        let sequence: u32 = field!(lock; Ordering::Acquire);
         if sequence & 1 != 0 {
             spin_loop();
             continue;
         }
-        compiler_fence(Ordering::SeqCst);
 
-        let capabilities = field!(__bindgen_anon_1);
+        let capabilities = perf_event_mmap_page__bindgen_ty_1 {
+            capabilities: field!(__bindgen_anon_1.capabilities),
+        };
+        // SAFETY: both union members are plain integers, so any bits are a valid bitfield.
         let capabilities = unsafe { capabilities.__bindgen_anon_1 };
         if capabilities.cap_user_rdpmc() == 0 || capabilities.cap_user_time() == 0 {
             return None;
         }
 
-        let index = field!(index);
-        let mut count = field!(offset);
+        let index: u32 = field!(index);
+        let mut count: i64 = field!(offset);
         if index != 0 {
-            count = count.wrapping_add(sign_extend_counter(
-                read_counter(index - 1),
-                field!(pmc_width),
-            ));
+            let width: u16 = field!(pmc_width);
+            count = count.wrapping_add(sign_extend_counter(read_counter(index - 1), width));
         }
         let clock = PageClock {
             shift: field!(time_shift),
@@ -185,29 +200,61 @@ pub unsafe fn read_counter_page(
             short_mask: field!(time_mask),
         };
         let delta = clock.convert_cycles(read_cycles());
-        let enabled = field!(time_enabled).wrapping_add(delta);
-        let running = match index {
-            0 => field!(time_running),
-            _ => field!(time_running).wrapping_add(delta),
+        let enabled: u64 = field!(time_enabled);
+        let running: u64 = field!(time_running);
+        let running = if index == 0 {
+            running
+        } else {
+            running.wrapping_add(delta)
         };
 
-        compiler_fence(Ordering::SeqCst);
-        if field!(lock) == sequence {
+        fence(Ordering::Acquire);
+        let unchanged: u32 = field!(lock);
+        if unchanged == sequence {
             return Some(RawSample {
                 value: count as u64,
-                time_enabled: Duration::from_nanos(enabled),
+                time_enabled: Duration::from_nanos(enabled.wrapping_add(delta)),
                 time_running: Duration::from_nanos(running),
             });
         }
     }
 }
 
+/// # Page Word
+///
+/// A page field type, loaded through its atomic counterpart.
+trait PageWord: Copy {
+    /// # Safety
+    ///
+    /// `field` must be aligned, point into memory that stays readable for the call, and only be
+    /// written atomically.
+    unsafe fn load(field: *const Self, order: Ordering) -> Self;
+}
+
+macro_rules! impl_page_word {
+    ($($word:ty => $atomic:ty),+) => {$(
+        impl PageWord for $word {
+            unsafe fn load(field: *const Self, order: Ordering) -> Self {
+                // SAFETY: the caller guarantees alignment, liveness and atomic-only writes. It's
+                // only loaded, and plain atomic loads of up to 8 bytes are allowed on read-only
+                // memory such as the mapped page.
+                unsafe { <$atomic>::from_ptr(field.cast_mut()) }.load(order)
+            }
+        }
+    )+};
+}
+
+impl_page_word!(u16 => AtomicU16, u32 => AtomicU32, u64 => AtomicU64, i64 => AtomicI64);
+
 /// `rdpmc`: hardware counter `counter`'s raw value. `rdpmc` isn't serializing, so without the
 /// `lfence` earlier instructions could still be in flight and the count would jitter. Not marked
-/// `nomem`, so the compiler orders it like a fence too.
+/// `nomem`, so the compiler orders it like a fence too. Faults unless the kernel allows `rdpmc`
+/// and `counter` is one it set up, which callers check through the page.
 #[cfg(target_arch = "x86_64")]
 fn read_performance_counter(counter: u32) -> u64 {
     let (low, high): (u32, u32);
+    // SAFETY: `lfence` and `rdpmc` only read a counter into `eax:edx`; callers only pass counter
+    // numbers the kernel published while it allows user-space `rdpmc`.
     unsafe {
         std::arch::asm!(
             "lfence",
@@ -219,4 +266,11 @@ fn read_performance_counter(counter: u32) -> u64 {
         );
     }
     (u64::from(high) << 32) | u64::from(low)
+}
+
+/// `rdtsc`: the timestamp counter.
+#[cfg(target_arch = "x86_64")]
+fn read_timestamp_counter() -> u64 {
+    // SAFETY: `rdtsc` only reads the timestamp counter, which user space may always do on Linux.
+    unsafe { std::arch::x86_64::_rdtsc() }
 }

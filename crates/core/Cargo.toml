@@ -22,3 +22,6 @@ tracing.workspace = true
 perf-event-open-sys.workspace = true
 eyre.workspace = true
 proptest.workspace = true
+
+[lints]
+workspace = true

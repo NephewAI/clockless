@@ -19,3 +19,6 @@ tracing-subscriber.workspace = true
 
 [build-dependencies]
 napi-build.workspace = true
+
+[lints]
+workspace = true

@@ -19,3 +19,6 @@ instruction-counter-core.workspace = true
 nix = { workspace = true, features = ["signal"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

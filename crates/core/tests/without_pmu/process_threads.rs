@@ -248,24 +248,41 @@ fn opens_a_process_whose_main_thread_exited() -> Result<()> {
 
 /// A forked child must not reuse the parent's thread id, or its thread counters count the parent.
 #[test]
-fn reads_the_child_thread_id_after_fork() -> Result<()> {
+fn reads_the_child_thread_id_after_fork() {
+    assert_eq!(
+        fork_and_check_child_thread_id(),
+        0,
+        "the child read its parent's thread id"
+    );
+}
+
+/// Forks, has the child check that it reads its own thread id, and returns the child's exit
+/// status: 0 when it did.
+fn fork_and_check_child_thread_id() -> i32 {
     // Read it once first, so any per-thread cache is filled before forking.
     TaskId::read_current_thread();
+    // SAFETY: the child only reads a thread local and calls `gettid` and `_exit`, which take no
+    // locks and allocate nothing, so the other threads frozen mid-way can't deadlock it.
     let child = unsafe { libc::fork() };
     assert!(child >= 0, "fork failed");
     if child == 0 {
-        let correct = TaskId::read_current_thread() == TaskId(unsafe { libc::gettid() });
+        let real = current_thread_id();
+        let correct = TaskId::read_current_thread() == real;
+        // SAFETY: `_exit` ends the child without running the test harness or any destructors.
         unsafe { libc::_exit(i32::from(!correct)) };
     }
 
     let mut status = 0;
-    assert_eq!(unsafe { libc::waitpid(child, &mut status, 0) }, child);
-    assert_eq!(
-        libc::WEXITSTATUS(status),
-        0,
-        "the child read its parent's thread id"
-    );
-    Ok(())
+    // SAFETY: `child` is this process's child, and `status` is writable.
+    let waited = unsafe { libc::waitpid(child, &mut status, 0) };
+    assert_eq!(waited, child);
+    libc::WEXITSTATUS(status)
+}
+
+/// The calling thread's id, straight from the kernel.
+fn current_thread_id() -> TaskId {
+    // SAFETY: `gettid` has no preconditions.
+    TaskId(unsafe { libc::gettid() })
 }
 
 /// Every listed thread can exit while a thread one of them spawned keeps the process alive.
@@ -302,7 +319,7 @@ fn reads_every_thread_its_own_id(#[strategy = 1usize..16] threads: usize) {
                 scope.spawn(|| {
                     let first = TaskId::read_current_thread();
                     let cached = TaskId::read_current_thread();
-                    (first, cached, TaskId(unsafe { libc::gettid() }))
+                    (first, cached, current_thread_id())
                 })
             })
             .collect();
@@ -324,24 +341,10 @@ fn reads_every_thread_its_own_id(#[strategy = 1usize..16] threads: usize) {
 /// Forking from a thread other than the main one must also leave the child its own id.
 #[test]
 fn reads_the_child_thread_id_after_forking_from_a_spawned_thread() -> Result<()> {
-    let status = std::thread::spawn(|| {
-        TaskId::read_current_thread();
-        let child = unsafe { libc::fork() };
-        if child == 0 {
-            let correct = TaskId::read_current_thread() == TaskId(unsafe { libc::gettid() });
-            unsafe { libc::_exit(i32::from(!correct)) };
-        }
-        let mut status = 0;
-        unsafe { libc::waitpid(child, &mut status, 0) };
-        status
-    })
-    .join()
-    .map_err(|_| eyre::eyre!("the forking thread panicked"))?;
+    let status = std::thread::spawn(fork_and_check_child_thread_id)
+        .join()
+        .map_err(|_| eyre::eyre!("the forking thread panicked"))?;
 
-    assert_eq!(
-        libc::WEXITSTATUS(status),
-        0,
-        "the child read its parent's thread id"
-    );
+    assert_eq!(status, 0, "the child read its parent's thread id");
     Ok(())
 }

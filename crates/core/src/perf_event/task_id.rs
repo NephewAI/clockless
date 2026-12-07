@@ -20,9 +20,12 @@ impl TaskId {
         }
 
         static REGISTER_FORK_HANDLER: Once = Once::new();
-        REGISTER_FORK_HANDLER.call_once(|| unsafe {
-            libc::pthread_atfork(None, None, Some(forget_cached_thread));
+        REGISTER_FORK_HANDLER.call_once(|| {
+            // SAFETY: `forget_cached_thread` only resets a const-initialised thread local, which is
+            // safe in a forked child, and the handler lives as long as the library.
+            unsafe { libc::pthread_atfork(None, None, Some(forget_cached_thread)) };
         });
+        // SAFETY: `gettid` has no preconditions.
         let thread = unsafe { libc::gettid() };
         CACHED_THREAD.set(thread);
         Self(thread)
@@ -32,6 +35,7 @@ impl TaskId {
     ///
     /// This process's id.
     pub fn read_current_process() -> Self {
+        // SAFETY: `getpid` has no preconditions.
         Self(unsafe { libc::getpid() })
     }
 

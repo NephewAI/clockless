@@ -3,14 +3,16 @@
 
 use std::{
     cell::Cell,
-    ptr::{self, NonNull},
-    sync::atomic::{AtomicBool, Ordering},
+    ptr::NonNull,
+    sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering, fence},
     thread,
     time::Duration,
 };
 
 use instruction_counter_core::{PageClock, RawSample, read_counter_page, sign_extend_counter};
-use perf_event_open_sys::bindings::perf_event_mmap_page;
+use perf_event_open_sys::bindings::{
+    perf_event_mmap_page, perf_event_mmap_page__bindgen_ty_1__bindgen_ty_1,
+};
 use proptest::{prelude::*, property_test};
 
 /// # Fake Page Fields
@@ -31,7 +33,7 @@ impl FakePageFields {
     fn build_page(&self) -> Box<perf_event_mmap_page> {
         let mut page = Box::<perf_event_mmap_page>::default();
         self.write_into(&mut page);
-        let capabilities = unsafe { &mut page.__bindgen_anon_1.__bindgen_anon_1 };
+        let capabilities = page.capabilities_mut();
         capabilities.set_cap_user_rdpmc(1);
         capabilities.set_cap_user_time(1);
         capabilities.set_cap_user_time_short(u64::from(self.clock.short));
@@ -182,6 +184,7 @@ fn reads_the_page_and_hardware_counter_it_names(
 ) {
     let page = fields.build_page();
     let asked = Cell::new(None);
+    // SAFETY: the page is a live box that nothing writes during the read.
     let sample = unsafe {
         read_counter_page(
             NonNull::from(&*page),
@@ -205,11 +208,12 @@ fn refuses_pages_without_user_access(
 ) {
     prop_assume!(!(rdpmc_allowed && time_allowed));
     let mut page = fields.build_page();
-    let capabilities = unsafe { &mut page.__bindgen_anon_1.__bindgen_anon_1 };
+    let capabilities = page.capabilities_mut();
     capabilities.set_cap_user_rdpmc(u64::from(rdpmc_allowed));
     capabilities.set_cap_user_time(u64::from(time_allowed));
 
     let asked = Cell::new(false);
+    // SAFETY: the page is a live box that nothing writes during the read.
     let sample = unsafe {
         read_counter_page(
             NonNull::from(&*page),
@@ -232,39 +236,37 @@ fn retries_until_no_write_lands_during_the_read(
     raw: u64,
     cycles: u64,
 ) {
-    let page = Box::into_raw(versions[0].build_page());
+    let page = NonNull::from(Box::leak(versions[0].build_page()));
     let writes = Cell::new(1usize);
-    let sample = unsafe {
-        read_counter_page(
-            NonNull::new_unchecked(page),
-            |_| raw,
-            || {
-                if let Some(next) = versions.get(writes.get()) {
-                    let page = &mut *page;
-                    page.lock += 1;
-                    next.write_into(page);
-                    page.capabilities_mut()
-                        .set_cap_user_time_short(u64::from(next.clock.short));
-                    page.lock += 1;
-                    writes.set(writes.get() + 1);
-                }
-                cycles
-            },
-        )
+    let rewrite_mid_read = || {
+        if let Some(next) = versions.get(writes.get()) {
+            // SAFETY: the page is leaked until reclaimed below, the reader holds only a raw
+            // pointer, and this runs on the reader's thread between its loads.
+            let page = unsafe { &mut *page.as_ptr() };
+            page.lock += 1;
+            next.write_into(page);
+            page.capabilities_mut()
+                .set_cap_user_time_short(u64::from(next.clock.short));
+            page.lock += 1;
+            writes.set(writes.get() + 1);
+        }
+        cycles
     };
+    // SAFETY: the page is live until reclaimed below, and only written on this thread.
+    let sample = unsafe { read_counter_page(page, |_| raw, rewrite_mid_read) };
     let last = versions[versions.len() - 1];
-    drop(unsafe { Box::from_raw(page) });
+    // SAFETY: `page` came from `Box::leak`, and the read is over.
+    drop(unsafe { Box::from_raw(page.as_ptr()) });
 
     prop_assert_eq!(sample, Some(last.expect_sample(raw, cycles)));
 }
 
 /// A writer on another CPU never yields a torn reading. The real writer is the kernel on the
-/// reader's own CPU; this stresses the retry and odd-lock paths harder than it ever does. It's a
-/// deliberate data race outside Rust's memory model, like the kernel's page itself, and relies
-/// on x86's ordering, so it only runs there.
-#[cfg(target_arch = "x86_64")]
+/// reader's own CPU; this stresses the retry and odd-lock paths harder than it ever does. Both sides
+/// use atomics, so the race is well defined and Miri and ThreadSanitizer can check it.
 #[test]
 fn never_tears_a_reading_while_another_thread_writes() {
+    const VERSIONS: u64 = if cfg!(miri) { 200 } else { 200_000 };
     let fields = FakePageFields {
         index: 0,
         offset: 0,
@@ -273,31 +275,29 @@ fn never_tears_a_reading_while_another_thread_writes() {
         time_running: 0,
         clock: PageClock::default(),
     };
-    let page = Box::into_raw(fields.build_page()) as usize;
+    let page = NonNull::from(Box::leak(fields.build_page()));
+    // SAFETY: the page is leaked until reclaimed at the end, and from here on only accessed
+    // atomically.
+    let writer = unsafe { AtomicPage::from_page(page) };
     let finished = AtomicBool::new(false);
 
     thread::scope(|scope| {
         scope.spawn(|| {
-            let page = page as *mut perf_event_mmap_page;
-            for version in 1..=200_000u64 {
-                unsafe {
-                    let lock = &raw mut (*page).lock;
-                    ptr::write_volatile(lock, ptr::read_volatile(lock) + 1);
-                    std::sync::atomic::fence(Ordering::SeqCst);
-                    ptr::write_volatile(&raw mut (*page).offset, version as i64);
-                    ptr::write_volatile(&raw mut (*page).time_enabled, version);
-                    ptr::write_volatile(&raw mut (*page).time_running, version);
-                    std::sync::atomic::fence(Ordering::SeqCst);
-                    ptr::write_volatile(lock, ptr::read_volatile(lock) + 1);
-                }
+            for version in 1..=VERSIONS {
+                let lock = writer.lock.load(Ordering::Relaxed);
+                writer.lock.store(lock + 1, Ordering::Relaxed);
+                fence(Ordering::Release);
+                writer.offset.store(version as i64, Ordering::Relaxed);
+                writer.time_enabled.store(version, Ordering::Relaxed);
+                writer.time_running.store(version, Ordering::Relaxed);
+                writer.lock.store(lock + 2, Ordering::Release);
             }
-            finished.store(true, Ordering::SeqCst);
+            finished.store(true, Ordering::Release);
         });
 
         let mut reads = 0u64;
-        while !finished.load(Ordering::SeqCst) {
-            let page =
-                NonNull::new(page as *mut perf_event_mmap_page).unwrap_or(NonNull::dangling());
+        while !finished.load(Ordering::Acquire) {
+            // SAFETY: the page is live, and the writer only stores atomically.
             let Some(sample) = (unsafe { read_counter_page(page, |_| 0, || 0) }) else {
                 panic!("the page stopped allowing user reads");
             };
@@ -311,19 +311,55 @@ fn never_tears_a_reading_while_another_thread_writes() {
         }
         assert!(reads > 0);
     });
-    drop(unsafe { Box::from_raw(page as *mut perf_event_mmap_page) });
+    // SAFETY: `page` came from `Box::leak`, and both threads are done with it.
+    drop(unsafe { Box::from_raw(page.as_ptr()) });
+}
+
+/// # Atomic Page
+///
+/// The page fields the racing writer stores, as atomics.
+struct AtomicPage<'page> {
+    lock: &'page AtomicU32,
+    offset: &'page AtomicI64,
+    time_enabled: &'page AtomicU64,
+    time_running: &'page AtomicU64,
+}
+
+impl AtomicPage<'_> {
+    /// # Safety
+    ///
+    /// `page` must stay live and aligned for the borrow, and its fields only be accessed
+    /// atomically meanwhile.
+    unsafe fn from_page(page: NonNull<perf_event_mmap_page>) -> Self {
+        let page = page.as_ptr();
+        // SAFETY: the caller guarantees `page` is live; these only compute field addresses.
+        let lock = unsafe { &raw mut (*page).lock };
+        // SAFETY: as above.
+        let offset = unsafe { &raw mut (*page).offset };
+        // SAFETY: as above.
+        let time_enabled = unsafe { &raw mut (*page).time_enabled };
+        // SAFETY: as above.
+        let time_running = unsafe { &raw mut (*page).time_running };
+        Self {
+            // SAFETY: each field is aligned, live and only accessed atomically, per the caller.
+            lock: unsafe { AtomicU32::from_ptr(lock) },
+            // SAFETY: as above.
+            offset: unsafe { AtomicI64::from_ptr(offset) },
+            // SAFETY: as above.
+            time_enabled: unsafe { AtomicU64::from_ptr(time_enabled) },
+            // SAFETY: as above.
+            time_running: unsafe { AtomicU64::from_ptr(time_running) },
+        }
+    }
 }
 
 trait CapabilitiesMut {
-    fn capabilities_mut(
-        &mut self,
-    ) -> &mut perf_event_open_sys::bindings::perf_event_mmap_page__bindgen_ty_1__bindgen_ty_1;
+    fn capabilities_mut(&mut self) -> &mut perf_event_mmap_page__bindgen_ty_1__bindgen_ty_1;
 }
 
 impl CapabilitiesMut for perf_event_mmap_page {
-    fn capabilities_mut(
-        &mut self,
-    ) -> &mut perf_event_open_sys::bindings::perf_event_mmap_page__bindgen_ty_1__bindgen_ty_1 {
+    fn capabilities_mut(&mut self) -> &mut perf_event_mmap_page__bindgen_ty_1__bindgen_ty_1 {
+        // SAFETY: both union members are plain integers, so either view of the bits is valid.
         unsafe { &mut self.__bindgen_anon_1.__bindgen_anon_1 }
     }
 }
