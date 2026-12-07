@@ -1,8 +1,12 @@
 //! This module holds `UserCounterPage`: a counter's mmapped `perf_event_mmap_page`, which lets the
 //! thread it counts read it with `rdpmc` and `rdtsc` instead of a `read()` syscall. That only
 //! works on x86-64, for a counter on the calling thread, when the kernel allows it.
+//!
+//! The read itself, `read_counter_page`, takes `rdpmc` and `rdtsc` as closures, and its arithmetic
+//! is in `PageClock` and `sign_extend_counter`, so tests can drive it over a fake page.
 
 use std::{
+    hint::spin_loop,
     os::fd::{AsRawFd, OwnedFd},
     ptr::{self, NonNull},
     sync::atomic::{Ordering, compiler_fence},
@@ -57,79 +61,13 @@ impl UserCounterPage {
     /// The counter's value and times, or `None` if the kernel doesn't allow reading them here.
     pub fn read_sample(&self) -> Option<RawSample> {
         #[cfg(target_arch = "x86_64")]
-        return self.read_with_rdpmc();
+        return unsafe {
+            read_counter_page(self.page, read_performance_counter, || {
+                std::arch::x86_64::_rdtsc()
+            })
+        };
         #[cfg(not(target_arch = "x86_64"))]
         return None;
-    }
-
-    /// The seqlock read from `linux/perf_event.h`: retry until `lock` is unchanged across it.
-    #[cfg(target_arch = "x86_64")]
-    fn read_with_rdpmc(&self) -> Option<RawSample> {
-        let page = self.page.as_ptr();
-        let field = |offset: fn(*mut perf_event_mmap_page) -> *const u64| unsafe {
-            ptr::read_volatile(offset(page))
-        };
-        loop {
-            let sequence = unsafe { ptr::read_volatile(&raw const (*page).lock) };
-            compiler_fence(Ordering::SeqCst);
-
-            let capabilities = unsafe { ptr::read_volatile(&raw const (*page).__bindgen_anon_1) };
-            let capabilities = unsafe { capabilities.__bindgen_anon_1 };
-            if capabilities.cap_user_rdpmc() == 0 || capabilities.cap_user_time() == 0 {
-                return None;
-            }
-
-            let mut enabled = field(|page| unsafe { &raw const (*page).time_enabled });
-            let mut running = field(|page| unsafe { &raw const (*page).time_running });
-            let index = unsafe { ptr::read_volatile(&raw const (*page).index) };
-            let mut count = unsafe { ptr::read_volatile(&raw const (*page).offset) };
-            if index != 0 {
-                let width = u32::from(unsafe { ptr::read_volatile(&raw const (*page).pmc_width) });
-                let unused = 64 - width.min(64);
-                let raw = read_performance_counter(index - 1);
-                count = count.wrapping_add(((raw << unused) as i64) >> unused);
-            }
-
-            let delta = self.read_time_delta(capabilities.cap_user_time_short() != 0);
-            enabled = enabled.wrapping_add(delta);
-            if index != 0 {
-                running = running.wrapping_add(delta);
-            }
-
-            compiler_fence(Ordering::SeqCst);
-            if unsafe { ptr::read_volatile(&raw const (*page).lock) } == sequence {
-                return Some(RawSample {
-                    value: count as u64,
-                    time_enabled: Duration::from_nanos(enabled),
-                    time_running: Duration::from_nanos(running),
-                });
-            }
-        }
-    }
-
-    /// Nanoseconds since the kernel last updated the page's times, from the TSC.
-    #[cfg(target_arch = "x86_64")]
-    fn read_time_delta(&self, short_counter: bool) -> u64 {
-        let page = self.page.as_ptr();
-        let (shift, multiplier, time_offset, time_cycles, time_mask) = unsafe {
-            (
-                u32::from(ptr::read_volatile(&raw const (*page).time_shift)),
-                u64::from(ptr::read_volatile(&raw const (*page).time_mult)),
-                ptr::read_volatile(&raw const (*page).time_offset),
-                ptr::read_volatile(&raw const (*page).time_cycles),
-                ptr::read_volatile(&raw const (*page).time_mask),
-            )
-        };
-
-        let mut cycles = unsafe { std::arch::x86_64::_rdtsc() };
-        if short_counter {
-            cycles = time_cycles.wrapping_add(cycles.wrapping_sub(time_cycles) & time_mask);
-        }
-        let quotient = cycles >> shift;
-        let remainder = cycles & ((1u64 << shift) - 1);
-        time_offset
-            .wrapping_add(quotient.wrapping_mul(multiplier))
-            .wrapping_add(remainder.wrapping_mul(multiplier) >> shift)
     }
 }
 
@@ -139,6 +77,128 @@ unsafe impl Send for UserCounterPage {}
 impl Drop for UserCounterPage {
     fn drop(&mut self) {
         unsafe { libc::munmap(self.page.as_ptr().cast(), self.length) };
+    }
+}
+
+/// # Page Clock
+///
+/// A page's conversion from TSC cycles to nanoseconds since its times were last updated:
+/// `offset + cycles * multiplier >> shift`, where short TSCs first wrap `cycles` around
+/// `short_base` with `short_mask`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PageClock {
+    /// `time_shift`.
+    pub shift: u16,
+    /// `time_mult`.
+    pub multiplier: u32,
+    /// `time_offset`.
+    pub offset: u64,
+    /// Whether the TSC is shorter than 64 bits (`cap_user_time_short`).
+    pub short: bool,
+    /// `time_cycles`, for a short TSC.
+    pub short_base: u64,
+    /// `time_mask`, for a short TSC.
+    pub short_mask: u64,
+}
+
+impl PageClock {
+    /// # Convert Cycles
+    ///
+    /// Nanoseconds to add to the page's times at TSC value `cycles`. The multiply is split so it
+    /// can't overflow, as in the kernel's documentation.
+    pub fn convert_cycles(&self, cycles: u64) -> u64 {
+        let cycles = if self.short {
+            self.short_base
+                .wrapping_add(cycles.wrapping_sub(self.short_base) & self.short_mask)
+        } else {
+            cycles
+        };
+        let shift = u32::from(self.shift).min(63);
+        let multiplier = u64::from(self.multiplier);
+        let quotient = cycles >> shift;
+        let remainder = cycles & ((1u64 << shift) - 1);
+        self.offset
+            .wrapping_add(quotient.wrapping_mul(multiplier))
+            .wrapping_add(remainder.wrapping_mul(multiplier) >> shift)
+    }
+}
+
+/// # Sign Extend Counter
+///
+/// A hardware counter's raw `rdpmc` value as signed, keeping only its low `width` bits.
+pub fn sign_extend_counter(raw: u64, width: u16) -> i64 {
+    let unused = 64 - u32::from(width.clamp(1, 64));
+    ((raw << unused) as i64) >> unused
+}
+
+/// # Read Counter Page
+///
+/// Reads a counter's page with the seqlock protocol from `linux/perf_event.h`, retrying while a
+/// write is in progress (odd `lock`) or happened during the read. `read_counter` stands in for
+/// `rdpmc`, called with the hardware counter number only while the counter is on the hardware,
+/// and `read_cycles` for `rdtsc`. `None` when the page doesn't allow user-space reads.
+///
+/// # Safety
+///
+/// `page` must point to a readable `perf_event_mmap_page` for the whole call, and `read_counter`
+/// must be safe to call with any counter number the page names.
+pub unsafe fn read_counter_page(
+    page: NonNull<perf_event_mmap_page>,
+    mut read_counter: impl FnMut(u32) -> u64,
+    mut read_cycles: impl FnMut() -> u64,
+) -> Option<RawSample> {
+    let page = page.as_ptr();
+    macro_rules! field {
+        ($name:ident) => {
+            unsafe { ptr::read_volatile(&raw const (*page).$name) }
+        };
+    }
+
+    loop {
+        let sequence = field!(lock);
+        if sequence & 1 != 0 {
+            spin_loop();
+            continue;
+        }
+        compiler_fence(Ordering::SeqCst);
+
+        let capabilities = field!(__bindgen_anon_1);
+        let capabilities = unsafe { capabilities.__bindgen_anon_1 };
+        if capabilities.cap_user_rdpmc() == 0 || capabilities.cap_user_time() == 0 {
+            return None;
+        }
+
+        let index = field!(index);
+        let mut count = field!(offset);
+        if index != 0 {
+            count = count.wrapping_add(sign_extend_counter(
+                read_counter(index - 1),
+                field!(pmc_width),
+            ));
+        }
+        let clock = PageClock {
+            shift: field!(time_shift),
+            multiplier: field!(time_mult),
+            offset: field!(time_offset),
+            short: capabilities.cap_user_time_short() != 0,
+            short_base: field!(time_cycles),
+            short_mask: field!(time_mask),
+        };
+        let delta = clock.convert_cycles(read_cycles());
+        let enabled = field!(time_enabled).wrapping_add(delta);
+        let running = match index {
+            0 => field!(time_running),
+            _ => field!(time_running).wrapping_add(delta),
+        };
+
+        compiler_fence(Ordering::SeqCst);
+        if field!(lock) == sequence {
+            return Some(RawSample {
+                value: count as u64,
+                time_enabled: Duration::from_nanos(enabled),
+                time_running: Duration::from_nanos(running),
+            });
+        }
     }
 }
 
