@@ -1,11 +1,9 @@
 //! Node-API bindings for `instruction-counter-core`. `index.js` wraps these into the public
-//! JavaScript API and turns coded errors into its error classes.
+//! JavaScript API. Errors reach JavaScript with `code` set, e.g. `EPERM` or `not-started`.
 //!
 //! - `native_instruction_counter`: the counter class JavaScript holds, and its readings.
 //! - `js_counter_scope`: what JavaScript asks to count.
-//! - `coded_error`: how errors cross into JavaScript.
 
-pub mod coded_error;
 pub mod js_counter_scope;
 pub mod native_instruction_counter;
 

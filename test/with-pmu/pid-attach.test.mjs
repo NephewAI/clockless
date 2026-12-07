@@ -41,7 +41,7 @@ test("reports a process that no longer exists", needsPmu, async () => {
   assert.equal(code, 0);
   assert.throws(
     () => openCounter({ scope: "pid", pid }),
-    (error) => error instanceof CounterOpenError && error.errno === "ESRCH",
+    (error) => error instanceof CounterOpenError && error.code === "ESRCH",
   );
 });
 
@@ -53,7 +53,7 @@ test(
   () => {
     assert.throws(
       () => openCounter({ scope: "pid", pid: 1 }),
-      (error) => error instanceof CounterOpenError && ["EACCES", "EPERM"].includes(error.errno),
+      (error) => error instanceof CounterOpenError && ["EACCES", "EPERM"].includes(error.code),
     );
   },
 );

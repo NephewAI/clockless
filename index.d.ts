@@ -37,11 +37,12 @@ export interface CounterReading {
   multiplexed: boolean;
 }
 
-/** Counting isn't possible: `code` says where it failed, the message says why. */
+/**
+ * Counting isn't possible here. `code` is the OS errno name when the kernel refused (e.g.
+ * `EPERM`, `ESRCH`, `ENOENT`), like Node's own errors, or one of ours.
+ */
 export class CounterOpenError extends Error {
-  readonly code: "not-linux" | "addon-missing" | "open-failed";
-  /** The OS error, e.g. `EACCES`, when `perf_event_open` failed. */
-  readonly errno?: string;
+  readonly code: "not-linux" | "addon-missing" | "unstable-threads" | (string & {});
 }
 
 export class MultiplexedReadError extends Error {
@@ -54,6 +55,7 @@ export class CounterUsageError extends Error {
     | "not-started"
     | "closed"
     | "wrong-thread"
-    | "read-failed"
-    | "precision";
+    | "invalid-reading"
+    | "precision"
+    | (string & {});
 }

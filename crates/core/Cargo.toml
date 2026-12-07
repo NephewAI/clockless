@@ -6,8 +6,12 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+napi = ["dep:napi"]
+
 [dependencies]
 libc.workspace = true
+napi = { workspace = true, optional = true }
 thiserror.workspace = true
 tracing.workspace = true
 

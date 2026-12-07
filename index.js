@@ -1,6 +1,5 @@
 const { join } = require("node:path");
 
-const ERROR_PREFIX = "instruction-counter:";
 const SUPPORTED_ARCHES = { x64: "x64", arm64: "arm64" };
 const SCOPES = new Set(["thread", "process", "pid"]);
 const DISPOSE = Symbol.dispose ?? Symbol.for("nodejs.dispose");
@@ -17,7 +16,7 @@ function openCounter(scope, options = {}) {
     });
     return new InstructionCounter(native, options.allowMultiplexed === true);
   } catch (error) {
-    throw convertNativeError(error);
+    throw wrapNativeError(CounterOpenError, error);
   }
 }
 
@@ -34,7 +33,7 @@ class InstructionCounter {
     try {
       this.#native.startCounting();
     } catch (error) {
-      throw convertNativeError(error);
+      throw wrapNativeError(CounterUsageError, error);
     }
   }
 
@@ -43,7 +42,7 @@ class InstructionCounter {
     try {
       reading = this.#native.readDelta();
     } catch (error) {
-      throw convertNativeError(error);
+      throw wrapNativeError(CounterUsageError, error);
     }
     return this.#rejectMultiplexed(reading);
   }
@@ -53,7 +52,7 @@ class InstructionCounter {
     try {
       reading = this.#native.stopCounting();
     } catch (error) {
-      throw convertNativeError(error);
+      throw wrapNativeError(CounterUsageError, error);
     }
     return this.#rejectMultiplexed(reading);
   }
@@ -74,13 +73,12 @@ class InstructionCounter {
   }
 }
 
-/** Counting isn't possible: `code` says where it failed, the message says why. */
+/** Counting isn't possible here: `code` is the OS errno name (e.g. `EPERM`) or one of ours. */
 class CounterOpenError extends Error {
-  constructor(code, errno, message) {
+  constructor(code, message) {
     super(message);
     this.name = "CounterOpenError";
     this.code = code;
-    this.errno = errno;
   }
 }
 
@@ -117,17 +115,9 @@ function validateScope(scope) {
   }
 }
 
-function convertNativeError(error) {
-  const message = typeof error?.message === "string" ? error.message : "";
-  if (!message.startsWith(ERROR_PREFIX)) {
-    return error;
-  }
-  const [code, errno, ...rest] = message.slice(ERROR_PREFIX.length).split(":");
-  const detail = rest.join(":");
-  if (code === "open-failed") {
-    return new CounterOpenError(code, errno || undefined, detail);
-  }
-  return new CounterUsageError(code, detail);
+/** The native error as one of our classes, keeping the `code` the addon set. */
+function wrapNativeError(ErrorClass, error) {
+  return typeof error?.code === "string" ? new ErrorClass(error.code, error.message) : error;
 }
 
 let loadedBinding;
@@ -139,15 +129,11 @@ function loadNativeBinding() {
 
 function resolveNativeBinding() {
   if (process.platform !== "linux") {
-    throw new CounterOpenError("not-linux", undefined, `platform is ${process.platform}`);
+    throw new CounterOpenError("not-linux", `platform is ${process.platform}`);
   }
   const arch = SUPPORTED_ARCHES[process.arch];
   if (!arch) {
-    throw new CounterOpenError(
-      "addon-missing",
-      undefined,
-      `no prebuilt binary for linux-${process.arch}`,
-    );
+    throw new CounterOpenError("addon-missing", `no prebuilt binary for linux-${process.arch}`);
   }
   const failures = [];
   for (const candidate of listBindingCandidates(arch)) {
@@ -157,7 +143,7 @@ function resolveNativeBinding() {
       failures.push(`${candidate}: ${error.message}`);
     }
   }
-  throw new CounterOpenError("addon-missing", undefined, failures.join("; "));
+  throw new CounterOpenError("addon-missing", failures.join("; "));
 }
 
 function listBindingCandidates(arch) {

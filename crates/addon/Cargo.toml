@@ -10,7 +10,7 @@ rust-version.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-instruction-counter-core.workspace = true
+instruction-counter-core = { workspace = true, features = ["napi"] }
 napi.workspace = true
 napi-derive.workspace = true
 tracing-subscriber.workspace = true

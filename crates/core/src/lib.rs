@@ -20,7 +20,7 @@ pub mod counter_error;
 pub mod instruction_counter;
 pub mod perf_event;
 
-pub use counter_error::{CounterError, CounterResult, describe_errno};
+pub use counter_error::{CounterError, CounterResult};
 pub use instruction_counter::{
     InstructionCounter,
     counter_samples::{MAX_SAFE_NUMBER, RawSample, SummedSample, convert_to_safe_number},

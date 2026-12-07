@@ -57,14 +57,15 @@ type). A thread with more open counters than the PMU has (often 4–6) gets mult
 
 ### When counting isn't possible
 
-`openCounter` throws `CounterOpenError`. Its `code` says where it failed, and its message
-says why, with the OS error for kernel failures (`errno` holds the name, e.g. `EACCES`):
+`openCounter` throws `CounterOpenError`, whose message says why. Like Node's own errors, its
+`code` is the OS errno name when the kernel refused, and otherwise one of ours:
 
-| `code`          | Where it failed                                                        |
-| :-------------- | :--------------------------------------------------------------------- |
-| `not-linux`     | Not Linux; fall back to wall clock.                                    |
-| `addon-missing` | No prebuilt binary for this platform, or it failed to load.            |
-| `open-failed`   | `perf_event_open` or listing a process's threads failed in the kernel. |
+| `code`               | Meaning                                                        |
+| :------------------- | :------------------------------------------------------------- |
+| `not-linux`          | Not Linux; fall back to wall clock.                            |
+| `addon-missing`      | No prebuilt binary for this platform, or it failed to load.    |
+| `unstable-threads`   | The process kept creating threads while counters were opening. |
+| `EACCES`, `EPERM`, … | The kernel refused; see below.                                 |
 
 Common kernel errors: `EACCES`/`EPERM` when `kernel.perf_event_paranoid` is above 2, a seccomp
 filter blocks the call (Docker's default profile does), or the pid belongs to another user;

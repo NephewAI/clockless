@@ -2057,6 +2057,7 @@ rec {
           {
             name = "instruction-counter-core";
             packageId = "instruction-counter-core";
+            features = [ "napi" ];
           }
           {
             name = "napi";
@@ -2106,6 +2107,13 @@ rec {
             packageId = "libc";
           }
           {
+            name = "napi";
+            packageId = "napi";
+            optional = true;
+            usesDefaultFeatures = false;
+            features = [ "napi9" ];
+          }
+          {
             name = "thiserror";
             packageId = "thiserror";
           }
@@ -2125,7 +2133,10 @@ rec {
             features = [ "attr-macro" ];
           }
         ];
-
+        features = {
+          "napi" = [ "dep:napi" ];
+        };
+        resolvedDefaultFeatures = [ "napi" ];
       };
       "instruction-counter-spin-target" = rec {
         crateName = "instruction-counter-spin-target";

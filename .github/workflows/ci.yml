@@ -13,7 +13,7 @@ env:
   TRY_OPEN_COUNTER: >-
     try { require(process.env.IC_PACKAGE ?? "./index.js").openCounter({ scope: "thread" }).close();
     console.log(JSON.stringify({ opened: true })) } catch (error) {
-    console.log(JSON.stringify({ opened: false, code: error.code, errno: error.errno, message: error.message })) }
+    console.log(JSON.stringify({ opened: false, code: error.code, message: error.message })) }
 
 jobs:
   check:
@@ -82,14 +82,14 @@ jobs:
           outcome=$("$NODE_BIN" -e "$TRY_OPEN_COUNTER")
           sudo sysctl -w kernel.perf_event_paranoid="$before"
           echo "$outcome"
-          jq -e '.opened == false and (.errno == "EACCES" or .errno == "EPERM")' <<< "$outcome"
+          jq -e '.opened == false and (.code == "EACCES" or .code == "EPERM")' <<< "$outcome"
       - name: Fail with EPERM under Docker's default seccomp profile
         run: |
           outcome=$(docker run --rm -v "$PWD:/src:ro" -v /nix/store:/nix/store:ro \
             -e IC_ADDON_PATH="$IC_ADDON_PATH" -w /src node:24-bookworm-slim \
             node -e "$TRY_OPEN_COUNTER")
           echo "$outcome"
-          jq -e '.opened == false and .errno == "EPERM"' <<< "$outcome"
+          jq -e '.opened == false and .code == "EPERM"' <<< "$outcome"
 
   test-starsling:
     runs-on: starsling-ubuntu-26.04-2

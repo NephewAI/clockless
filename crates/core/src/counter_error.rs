@@ -1,4 +1,5 @@
-//! This module holds the crate's one error type, its `Result` alias, and errno names.
+//! This module holds the crate's one error type and its `Result` alias, and, with the `napi`
+//! feature, its conversion into a JavaScript error.
 
 use std::io;
 
@@ -82,6 +83,29 @@ pub enum CounterError {
 pub type CounterResult<T> = std::result::Result<T, CounterError>;
 
 impl CounterError {
+    /// # Describe Code
+    ///
+    /// A short code for this error, as JavaScript sees it: the errno name (e.g. `EPERM`) when the
+    /// OS reported one, like Node's own errors, and otherwise one of ours.
+    pub fn describe_code(&self) -> &'static str {
+        if let Some(errno) = self.read_errno() {
+            return describe_errno(errno);
+        }
+        match self {
+            Self::CounterOpenFailed { .. } => "open-failed",
+            Self::CounterReadFailed(_) => "read-failed",
+            Self::ThreadListFailed { .. } => "thread-list-failed",
+            Self::NoSuchProcess(_) => "ESRCH",
+            Self::UnstableThreadSet { .. } => "unstable-threads",
+            Self::NotStarted => "not-started",
+            Self::WrongThread { .. } => "wrong-thread",
+            Self::SampleOverflow | Self::SampleWentBackwards | Self::SampleShapeMismatch => {
+                "invalid-reading"
+            }
+            Self::PrecisionLoss(_) => "precision",
+        }
+    }
+
     /// # Read Errno
     ///
     /// The OS error number behind this error, if there is one.
@@ -110,10 +134,8 @@ impl CounterError {
     }
 }
 
-/// # Describe Errno
-///
-/// The symbolic name of an errno, e.g. `EACCES`, for error messages.
-pub fn describe_errno(errno: i32) -> &'static str {
+/// The symbolic name of an errno, e.g. `EACCES`.
+fn describe_errno(errno: i32) -> &'static str {
     match errno {
         libc::EPERM => "EPERM",
         libc::ENOENT => "ENOENT",
@@ -129,5 +151,12 @@ pub fn describe_errno(errno: i32) -> &'static str {
         libc::EOPNOTSUPP => "EOPNOTSUPP",
         libc::EBUSY => "EBUSY",
         _ => "EUNKNOWN",
+    }
+}
+
+#[cfg(feature = "napi")]
+impl From<CounterError> for napi::Error<String> {
+    fn from(error: CounterError) -> Self {
+        napi::Error::new(error.describe_code().to_string(), error.describe_chain())
     }
 }

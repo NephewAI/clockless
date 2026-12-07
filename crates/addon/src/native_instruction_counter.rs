@@ -5,11 +5,7 @@ use instruction_counter_core::{InstructionCounter, SummedSample, convert_to_safe
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::{
-    coded_error::{build_coded_error, convert_counter_error},
-    install_log_subscriber,
-    js_counter_scope::JsCounterScope,
-};
+use crate::{install_log_subscriber, js_counter_scope::JsCounterScope};
 
 /// # Native Instruction Counter
 ///
@@ -22,10 +18,12 @@ pub struct NativeInstructionCounter {
 
 /// Opens a counter for `scope`.
 #[napi]
-pub fn open_native_counter(scope: JsCounterScope) -> Result<NativeInstructionCounter> {
+pub fn open_native_counter(
+    scope: JsCounterScope,
+) -> napi::Result<NativeInstructionCounter, String> {
     install_log_subscriber();
     let target = scope.parse_target()?;
-    let counter = InstructionCounter::new(target).map_err(convert_counter_error)?;
+    let counter = InstructionCounter::new(target)?;
 
     Ok(NativeInstructionCounter {
         counter: Some(counter),
@@ -36,29 +34,21 @@ pub fn open_native_counter(scope: JsCounterScope) -> Result<NativeInstructionCou
 impl NativeInstructionCounter {
     /// Takes the baseline.
     #[napi]
-    pub fn start_counting(&mut self) -> Result<()> {
-        self.borrow_counter()?
-            .start()
-            .map_err(convert_counter_error)
+    pub fn start_counting(&mut self) -> napi::Result<(), String> {
+        Ok(self.borrow_counter()?.start()?)
     }
 
     /// The reading since `start`.
     #[napi]
-    pub fn read_delta(&mut self) -> Result<JsCounterReading> {
-        let reading = self
-            .borrow_counter()?
-            .read()
-            .map_err(convert_counter_error)?;
+    pub fn read_delta(&mut self) -> napi::Result<JsCounterReading, String> {
+        let reading = self.borrow_counter()?.read()?;
         JsCounterReading::convert(&reading)
     }
 
     /// Freezes and returns the reading since `start`.
     #[napi]
-    pub fn stop_counting(&mut self) -> Result<JsCounterReading> {
-        let reading = self
-            .borrow_counter()?
-            .stop()
-            .map_err(convert_counter_error)?;
+    pub fn stop_counting(&mut self) -> napi::Result<JsCounterReading, String> {
+        let reading = self.borrow_counter()?.stop()?;
         JsCounterReading::convert(&reading)
     }
 
@@ -68,10 +58,10 @@ impl NativeInstructionCounter {
         self.counter = None;
     }
 
-    fn borrow_counter(&mut self) -> Result<&mut InstructionCounter> {
+    fn borrow_counter(&mut self) -> napi::Result<&mut InstructionCounter, String> {
         self.counter
             .as_mut()
-            .ok_or_else(|| build_coded_error("closed", None, "the counter is closed"))
+            .ok_or_else(|| Error::new("closed".to_string(), "the counter is closed"))
     }
 }
 
@@ -91,8 +81,9 @@ pub struct JsCounterReading {
 }
 
 impl JsCounterReading {
-    fn convert(reading: &SummedSample) -> Result<Self> {
-        let convert = |value: u128| convert_to_safe_number(value).map_err(convert_counter_error);
+    fn convert(reading: &SummedSample) -> napi::Result<Self, String> {
+        let convert =
+            |value: u128| -> napi::Result<f64, String> { Ok(convert_to_safe_number(value)?) };
         Ok(Self {
             instructions: convert(reading.instructions.into())?,
             time_enabled_ns: convert(reading.time_enabled.as_nanos())?,

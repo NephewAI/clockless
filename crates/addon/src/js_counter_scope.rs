@@ -5,8 +5,6 @@ use instruction_counter_core::{CounterTarget, InheritMode, TaskId};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::coded_error::build_coded_error;
-
 /// # JS Counter Scope
 ///
 /// What JavaScript asked to count.
@@ -24,7 +22,7 @@ impl JsCounterScope {
     /// # Parse Target
     ///
     /// The `CounterTarget` this scope asks for.
-    pub fn parse_target(&self) -> Result<CounterTarget> {
+    pub fn parse_target(&self) -> napi::Result<CounterTarget, String> {
         let inherit = if self.children.unwrap_or(true) {
             InheritMode::ThreadsAndChildren
         } else {
@@ -41,15 +39,13 @@ impl JsCounterScope {
                 process: TaskId(pid),
                 inherit,
             }),
-            ("pid", _) => Err(build_coded_error(
-                "invalid-scope",
-                None,
+            ("pid", _) => Err(Error::new(
+                "invalid-scope".to_string(),
                 "pid must be a positive integer",
             )),
-            (other, _) => Err(build_coded_error(
-                "invalid-scope",
-                None,
-                &format!("unknown scope {other:?}"),
+            (other, _) => Err(Error::new(
+                "invalid-scope".to_string(),
+                format!("unknown scope {other:?}"),
             )),
         }
     }
