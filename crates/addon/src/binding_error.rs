@@ -24,7 +24,7 @@ pub enum BindingError {
     /// A counter function was called with an operation number other than 0 to 3.
     #[error("unknown counter operation {0}; expected 0 (start), 1 (read), 2 (stop) or 3 (close)")]
     #[strum(serialize = "unknown-operation")]
-    UnknownOperation(i32),
+    UnknownOperation(f64),
 
     /// A Node-API call failed while setting up the reading array or a counter function.
     #[error("a Node-API call failed with status {0}")]

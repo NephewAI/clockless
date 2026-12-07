@@ -98,18 +98,21 @@ impl CounterHandle {
         Ok(RawJsValue(function))
     }
 
-    fn run(&self, operation: i32) -> Result<(), napi::Error<JsErrorCode>> {
-        match operation {
-            0 => Ok(self.borrow_counter()?.start()?),
-            1 => {
+    /// Runs `operation`, which must be exactly 0, 1, 2 or 3; anything else, even 1.5 or NaN, is refused.
+    fn run(&self, operation: f64) -> Result<(), napi::Error<JsErrorCode>> {
+        let known = (operation.fract() == 0.0 && (0.0..=3.0).contains(&operation))
+            .then_some(operation as u8);
+        match known {
+            Some(0) => Ok(self.borrow_counter()?.start()?),
+            Some(1) => {
                 let reading = self.borrow_counter()?.read()?;
                 Ok(self.write_reading(&reading)?)
             }
-            2 => {
+            Some(2) => {
                 let reading = self.borrow_counter()?.stop()?;
                 Ok(self.write_reading(&reading)?)
             }
-            3 => {
+            Some(3) => {
                 self.counter.borrow_mut().take();
                 Ok(())
             }
@@ -183,7 +186,7 @@ unsafe extern "C" fn counter_callback(
     let mut argc = 1;
     let mut argv = [ptr::null_mut(); 1];
     let mut data = ptr::null_mut();
-    let mut operation = -1;
+    let mut operation = f64::NAN;
     unsafe {
         let fetched = sys::napi_get_cb_info(
             env,
@@ -196,7 +199,8 @@ unsafe extern "C" fn counter_callback(
         if fetched != sys::Status::napi_ok || data.is_null() {
             return ptr::null_mut();
         }
-        sys::napi_get_value_int32(env, argv[0], &mut operation);
+        // A non-number leaves it NaN, which `run` refuses.
+        sys::napi_get_value_double(env, argv[0], &mut operation);
     }
     let handle = unsafe { &*data.cast::<CounterHandle>() };
     if let Err(error) = handle.run(operation) {
