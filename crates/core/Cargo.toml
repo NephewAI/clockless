@@ -7,12 +7,14 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
-napi = ["dep:napi"]
+napi = ["dep:napi", "dep:nix"]
 
 [dependencies]
 libc.workspace = true
 perf-event-open-sys.workspace = true
 napi = { workspace = true, optional = true }
+nix = { workspace = true, optional = true }
+strum.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 

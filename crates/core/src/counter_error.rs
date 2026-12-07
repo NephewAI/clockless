@@ -2,17 +2,20 @@
 
 use std::io;
 
+use strum::IntoStaticStr;
 use thiserror::Error;
 
 use crate::TaskId;
 
 /// # Counter Error
 ///
-/// Everything that can go wrong while opening or reading a counter.
-#[derive(Debug, Error)]
+/// Everything that can go wrong while opening or reading a counter. Each variant's `strum` name
+/// is its short code, e.g. for JavaScript's `error.code`.
+#[derive(Debug, Error, IntoStaticStr)]
 pub enum CounterError {
     /// The kernel refused to open a counter.
     #[error("perf_event_open failed for thread {thread}")]
+    #[strum(serialize = "open-failed")]
     CounterOpenFailed {
         /// The thread the counter was for.
         thread: TaskId,
@@ -22,10 +25,12 @@ pub enum CounterError {
 
     /// `read()` on an open counter failed.
     #[error("reading a counter failed")]
+    #[strum(serialize = "read-failed")]
     CounterReadFailed(#[source] io::Error),
 
     /// `/proc/<pid>/task` could not be listed.
     #[error("listing the threads of process {process} failed")]
+    #[strum(serialize = "thread-list-failed")]
     ThreadListFailed {
         /// The process whose threads were listed.
         process: TaskId,
@@ -35,12 +40,14 @@ pub enum CounterError {
 
     /// The process exited, or never existed.
     #[error("process {0} does not exist")]
+    #[strum(serialize = "ESRCH")]
     NoSuchProcess(TaskId),
 
     /// New threads kept appearing while every thread's counter was being opened.
     #[error(
         "threads of process {process} kept appearing while opening counters ({attempts} attempts)"
     )]
+    #[strum(serialize = "unstable-threads")]
     UnstableThreadSet {
         /// The process being opened.
         process: TaskId,
@@ -50,10 +57,12 @@ pub enum CounterError {
 
     /// `read` or `stop` was called before `start`.
     #[error("the counter has not been started; call start() first")]
+    #[strum(serialize = "not-started")]
     NotStarted,
 
     /// A thread counter was used from another thread, which would count the wrong work.
     #[error("counter opened on thread {owner} was used from thread {caller}")]
+    #[strum(serialize = "wrong-thread")]
     WrongThread {
         /// The thread that opened the counter.
         owner: TaskId,
@@ -63,18 +72,22 @@ pub enum CounterError {
 
     /// A counter value overflowed `u64` while summing.
     #[error("summing counter values overflowed u64")]
+    #[strum(serialize = "invalid-reading")]
     SampleOverflow,
 
     /// A counter value was lower than the baseline it is measured against.
     #[error("a counter went backwards between two reads")]
+    #[strum(serialize = "invalid-reading")]
     SampleWentBackwards,
 
     /// Two readings cover different threads or PMUs and can't be compared.
     #[error("two readings cover different threads or PMUs")]
+    #[strum(serialize = "invalid-reading")]
     SampleShapeMismatch,
 
     /// A value is too large to be an exact JavaScript number.
     #[error("{0} exceeds 2^53, the largest exact JavaScript number")]
+    #[strum(serialize = "precision")]
     PrecisionLoss(u128),
 }
 
@@ -82,29 +95,6 @@ pub enum CounterError {
 pub type CounterResult<T> = std::result::Result<T, CounterError>;
 
 impl CounterError {
-    /// # Describe Code
-    ///
-    /// A short code for this error, as JavaScript sees it: the errno name (e.g. `EPERM`) when the
-    /// OS reported one, like Node's own errors, and otherwise one of ours.
-    pub fn describe_code(&self) -> &'static str {
-        if let Some(errno) = self.read_errno() {
-            return describe_errno(errno);
-        }
-        match self {
-            Self::CounterOpenFailed { .. } => "open-failed",
-            Self::CounterReadFailed(_) => "read-failed",
-            Self::ThreadListFailed { .. } => "thread-list-failed",
-            Self::NoSuchProcess(_) => "ESRCH",
-            Self::UnstableThreadSet { .. } => "unstable-threads",
-            Self::NotStarted => "not-started",
-            Self::WrongThread { .. } => "wrong-thread",
-            Self::SampleOverflow | Self::SampleWentBackwards | Self::SampleShapeMismatch => {
-                "invalid-reading"
-            }
-            Self::PrecisionLoss(_) => "precision",
-        }
-    }
-
     /// # Read Errno
     ///
     /// The OS error number behind this error, if there is one.
@@ -130,25 +120,5 @@ impl CounterError {
             cause = error.source();
         }
         description
-    }
-}
-
-/// The symbolic name of an errno, e.g. `EACCES`.
-fn describe_errno(errno: i32) -> &'static str {
-    match errno {
-        libc::EPERM => "EPERM",
-        libc::ENOENT => "ENOENT",
-        libc::ESRCH => "ESRCH",
-        libc::EACCES => "EACCES",
-        libc::ENODEV => "ENODEV",
-        libc::EINVAL => "EINVAL",
-        libc::EMFILE => "EMFILE",
-        libc::ENFILE => "ENFILE",
-        libc::ENOMEM => "ENOMEM",
-        libc::ENOSPC => "ENOSPC",
-        libc::ENOSYS => "ENOSYS",
-        libc::EOPNOTSUPP => "EOPNOTSUPP",
-        libc::EBUSY => "EBUSY",
-        _ => "EUNKNOWN",
     }
 }

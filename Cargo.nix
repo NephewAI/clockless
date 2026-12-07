@@ -2070,6 +2070,11 @@ rec {
             packageId = "napi-derive";
           }
           {
+            name = "strum";
+            packageId = "strum";
+            features = [ "derive" ];
+          }
+          {
             name = "thiserror";
             packageId = "thiserror";
           }
@@ -2118,8 +2123,18 @@ rec {
             features = [ "napi9" ];
           }
           {
+            name = "nix";
+            packageId = "nix";
+            optional = true;
+          }
+          {
             name = "perf-event-open-sys";
             packageId = "perf-event-open-sys";
+          }
+          {
+            name = "strum";
+            packageId = "strum";
+            features = [ "derive" ];
           }
           {
             name = "thiserror";
@@ -2146,7 +2161,10 @@ rec {
           }
         ];
         features = {
-          "napi" = [ "dep:napi" ];
+          "napi" = [
+            "dep:napi"
+            "dep:nix"
+          ];
         };
         resolvedDefaultFeatures = [ "napi" ];
       };
@@ -4250,6 +4268,62 @@ rec {
         ];
 
       };
+      "strum" = rec {
+        crateName = "strum";
+        version = "0.28.0";
+        edition = "2021";
+        readme = "README.md";
+        sha256 = "1ggr0if083c1mz9w33hkdjsp0iqk2fz9n49bvb73knwihydxwa4n";
+        authors = [ "Peter Glotfelty <peter.glotfelty@microsoft.com>" ];
+        dependencies = [
+          {
+            name = "strum_macros";
+            packageId = "strum_macros";
+            optional = true;
+          }
+        ];
+        features = {
+          "default" = [ "std" ];
+          "derive" = [ "strum_macros" ];
+          "phf" = [ "dep:phf" ];
+          "strum_macros" = [ "dep:strum_macros" ];
+        };
+        resolvedDefaultFeatures = [
+          "default"
+          "derive"
+          "std"
+          "strum_macros"
+        ];
+      };
+      "strum_macros" = rec {
+        crateName = "strum_macros";
+        version = "0.28.0";
+        edition = "2021";
+        readme = "README.md";
+        sha256 = "0r7n6v5b3x85m52isyc8wq78irmr22g0hmj1xn3pbq8f4yhfx1db";
+        procMacro = true;
+        authors = [ "Peter Glotfelty <peter.glotfelty@microsoft.com>" ];
+        dependencies = [
+          {
+            name = "heck";
+            packageId = "heck";
+          }
+          {
+            name = "proc-macro2";
+            packageId = "proc-macro2";
+          }
+          {
+            name = "quote";
+            packageId = "quote";
+          }
+          {
+            name = "syn";
+            packageId = "syn 2.0.119";
+            features = [ "parsing" ];
+          }
+        ];
+
+      };
       "syn 2.0.119" = rec {
         crateName = "syn";
         version = "2.0.119";
@@ -4291,6 +4365,8 @@ rec {
         };
         resolvedDefaultFeatures = [
           "clone-impls"
+          "default"
+          "derive"
           "extra-traits"
           "full"
           "parsing"
