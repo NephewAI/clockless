@@ -141,5 +141,6 @@ pub fn convert_to_safe_number(value: impl Into<u128>) -> CounterResult<f64> {
     if value > MAX_SAFE_NUMBER {
         return Err(CounterError::PrecisionLoss(value));
     }
-    Ok(value as f64)
+    // Through u64, which fits it, since converting a u128 to f64 is a slow library call.
+    Ok(value as u64 as f64)
 }
