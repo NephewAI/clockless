@@ -1,13 +1,13 @@
 //! Node-API bindings for `instruction-counter-core`. `index.js` wraps these into the public
 //! JavaScript API. Errors reach JavaScript with `code` set, e.g. `EPERM` or `not-started`.
 //!
-//! - `native_instruction_counter`: the counter class JavaScript holds, and its readings.
+//! - `counter_handle`: the hot path: each counter as one raw native function.
 //! - `js_counter_scope`: what JavaScript asks to count.
 //! - `binding_error`: failures in the bindings themselves.
 
 pub mod binding_error;
+pub mod counter_handle;
 pub mod js_counter_scope;
-pub mod native_instruction_counter;
 
 use std::sync::Once;
 

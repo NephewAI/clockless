@@ -11,7 +11,7 @@ use thiserror::Error;
 /// `code` JavaScript sees.
 #[derive(Debug, Error, IntoStaticStr)]
 pub enum BindingError {
-    /// The counter was used after `closeCounter`.
+    /// The counter was used after `close`.
     #[error("the counter is closed")]
     #[strum(serialize = "closed")]
     CounterClosed,
@@ -20,6 +20,16 @@ pub enum BindingError {
     #[error("pid must be an integer from 1 to 2147483647")]
     #[strum(serialize = "invalid-scope")]
     InvalidPid,
+
+    /// A counter function was called with an operation number other than 0 to 3.
+    #[error("unknown counter operation {0}; expected 0 (start), 1 (read), 2 (stop) or 3 (close)")]
+    #[strum(serialize = "unknown-operation")]
+    UnknownOperation(i32),
+
+    /// A Node-API call failed while setting up the reading array or a counter function.
+    #[error("a Node-API call failed with status {0}")]
+    #[strum(serialize = "napi-failed")]
+    NapiCallFailed(i32),
 }
 
 impl From<&BindingError> for JsErrorCode {

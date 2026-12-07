@@ -11,6 +11,11 @@ const INVALID_SCOPE_CODES = new Set([
   "BooleanExpected",
 ]);
 const DISPOSE = Symbol.dispose ?? Symbol.for("nodejs.dispose");
+// Operations the native counter function takes.
+const START = 0;
+const READ = 1;
+const STOP = 2;
+const CLOSE = 3;
 
 /** Opens a counter; throws `CounterOpenError` with the OS's reason if it can't. */
 function openCounter(scope, options) {
@@ -25,55 +30,64 @@ function openCounter(scope, options) {
     }
     throw wrapNativeError(CounterOpenError, error);
   }
-  return new InstructionCounter(native, allowMultiplexed);
+  return new InstructionCounter(binding, native, allowMultiplexed);
 }
 
 class InstructionCounter {
-  #native;
+  #binding;
+  #run;
   #allowMultiplexed;
 
-  constructor(native, allowMultiplexed) {
-    this.#native = native;
+  constructor(binding, run, allowMultiplexed) {
+    this.#binding = binding;
+    this.#run = run;
     this.#allowMultiplexed = allowMultiplexed;
   }
 
   start() {
     try {
-      this.#native.startCounting();
+      this.#run(START);
     } catch (error) {
       throw wrapNativeError(CounterUsageError, error);
     }
   }
 
   read() {
-    let reading;
     try {
-      reading = this.#native.readDelta();
+      this.#run(READ);
     } catch (error) {
       throw wrapNativeError(CounterUsageError, error);
     }
-    return this.#rejectMultiplexed(reading);
+    return this.#takeReading();
   }
 
   stop() {
-    let reading;
     try {
-      reading = this.#native.stopCounting();
+      this.#run(STOP);
     } catch (error) {
       throw wrapNativeError(CounterUsageError, error);
     }
-    return this.#rejectMultiplexed(reading);
+    return this.#takeReading();
   }
 
   close() {
-    this.#native.closeCounter();
+    this.#run(CLOSE);
   }
 
   [DISPOSE]() {
     this.close();
   }
 
-  #rejectMultiplexed(reading) {
+  // The native function writes each reading into one array per thread: instructions, enabled ns,
+  // running ns, and 1 when multiplexed. It's read straight after the call that filled it.
+  #takeReading() {
+    const slots = this.#binding.reading;
+    const reading = {
+      instructions: slots[0],
+      timeEnabledNs: slots[1],
+      timeRunningNs: slots[2],
+      multiplexed: slots[3] !== 0,
+    };
     if (reading.multiplexed && !this.#allowMultiplexed) {
       throw new MultiplexedReadError(reading);
     }

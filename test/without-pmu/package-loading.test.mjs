@@ -77,7 +77,7 @@ test("rejects pids the addon would wrap even when it's called directly", () => {
   const binding = require(addonPath);
   for (const pid of [0, 1.5, 2 ** 31, 2 ** 32 + process.pid]) {
     assert.throws(
-      () => binding.openNativeCounter({ scope: "pid", pid }).closeCounter(),
+      () => binding.openNativeCounter({ scope: "pid", pid })(3),
       (error) => error.code === "invalid-scope",
       String(pid),
     );
