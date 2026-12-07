@@ -5,12 +5,14 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
-    name: Publish to npm
+  build:
+    name: Build the npm packages
     runs-on: starsling-ubuntu-26.04-2
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
@@ -22,21 +24,39 @@ jobs:
           size-cap: 20GB
           publish: never
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
       - uses: DeterminateSystems/nix-installer-action@v23
         with:
           determinate: false
           extra-conf: |
             extra-substituters = file://${{ steps.nix-cache.outputs.path }}?trusted=true
 
-      - name: Build the npm packages
-        run: nix build .#default
+      - run: nix build .#default && cp -rL result packages
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: packages
+          if-no-files-found: error
+
+  publish:
+    name: Publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
       - name: Publish the platform packages, then the main package
         run: |
           for package in clockless-linux-x64-gnu clockless-linux-arm64-gnu clockless; do
-            npm publish "./result/$package"
+            npm publish "./packages/$package"
           done
