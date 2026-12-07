@@ -2,7 +2,7 @@
 
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     io,
     rc::Rc,
 };
@@ -17,16 +17,26 @@ use proptest::{collection::vec, prelude::*, property_test};
 #[derive(Clone, Copy, Debug)]
 enum ProcessMutation {
     Idle,
-    SpawnThread { creator: usize },
-    ExitThread { victim: usize },
+    SpawnThread {
+        creator: usize,
+    },
+    ExitThread {
+        victim: usize,
+    },
+    /// The thread exits but stays listed, like a main thread after `pthread_exit`.
+    BecomeZombie {
+        victim: usize,
+    },
 }
 
 /// # Simulated Process
 ///
-/// Threads mapped to the explicitly opened thread whose counter, or inherited copy, they carry.
+/// Live threads mapped to the explicitly opened thread whose counter, or inherited copy, they
+/// carry, and zombies: listed, but they can't be opened and create nothing.
 #[derive(Default)]
 struct SimulatedProcess {
     threads: BTreeMap<i32, Option<i32>>,
+    zombies: BTreeSet<i32>,
     next_tid: i32,
     script: VecDeque<ProcessMutation>,
     double_counted: bool,
@@ -49,6 +59,7 @@ impl SimulatedProcess {
         match self.script.pop_front() {
             Some(ProcessMutation::SpawnThread { creator }) => self.spawn_thread(creator),
             Some(ProcessMutation::ExitThread { victim }) => self.exit_thread(victim),
+            Some(ProcessMutation::BecomeZombie { victim }) => self.turn_zombie(victim),
             Some(ProcessMutation::Idle) | None => {}
         }
     }
@@ -79,6 +90,15 @@ impl SimulatedProcess {
         }
     }
 
+    fn turn_zombie(&mut self, victim: usize) {
+        if self.threads.len() > 1
+            && let Some(&tid) = self.threads.keys().nth(victim % self.threads.len())
+        {
+            self.threads.remove(&tid);
+            self.zombies.insert(tid);
+        }
+    }
+
     /// Closing a counter also removes every copy threads inherited from it.
     fn release_counter(&mut self, root: i32) {
         self.live_handles -= 1;
@@ -105,7 +125,8 @@ fn list_simulated_threads(shared: &SharedProcess) -> io::Result<Vec<TaskId>> {
     if process.threads.is_empty() {
         return Err(io::Error::from_raw_os_error(libc::ENOENT));
     }
-    Ok(process.threads.keys().map(|&tid| TaskId(tid)).collect())
+    let listed = process.threads.keys().chain(&process.zombies);
+    Ok(listed.map(|&tid| TaskId(tid)).collect())
 }
 
 /// Dropping it closes the counter, like closing the fd.
@@ -146,6 +167,7 @@ fn any_mutation() -> impl Strategy<Value = ProcessMutation> {
         2 => Just(ProcessMutation::Idle),
         3 => any::<usize>().prop_map(|creator| ProcessMutation::SpawnThread { creator }),
         1 => any::<usize>().prop_map(|victim| ProcessMutation::ExitThread { victim }),
+        1 => any::<usize>().prop_map(|victim| ProcessMutation::BecomeZombie { victim }),
     ]
 }
 
@@ -243,5 +265,31 @@ fn reads_the_child_thread_id_after_fork() -> Result<()> {
         0,
         "the child read its parent's thread id"
     );
+    Ok(())
+}
+
+/// Every listed thread can exit while a thread one of them spawned keeps the process alive.
+#[test]
+fn retries_when_every_listed_thread_exits_but_a_new_one_lives() -> Result<()> {
+    let listings = RefCell::new(VecDeque::from([
+        vec![TaskId(100), TaskId(101)],
+        vec![TaskId(102)],
+        vec![TaskId(102)],
+    ]));
+    let opened = open_every_thread(
+        TaskId(100),
+        |_| Ok(listings.borrow_mut().pop_front().unwrap_or_default()),
+        |thread| {
+            if thread != TaskId(102) {
+                return Err(CounterError::CounterOpenFailed {
+                    thread,
+                    source: io::Error::from_raw_os_error(libc::ESRCH),
+                });
+            }
+            Ok(thread)
+        },
+    )?;
+
+    assert_eq!(opened, vec![TaskId(102)]);
     Ok(())
 }

@@ -27,6 +27,10 @@ pub fn open_every_thread<T>(
     for attempt in 1..=MAX_OPEN_ATTEMPTS {
         let opened = OpenedThreads::open(process, &mut list_threads, &mut open_thread)?;
         if opened.is_complete(process, &mut list_threads)? {
+            // Every listed thread exited and none appeared: the process is gone or only zombies.
+            if opened.counters.is_empty() {
+                return Err(CounterError::NoSuchProcess(process));
+            }
             debug!(%process, attempt, threads = opened.counters.len(), "opened every thread");
             return Ok(opened.counters);
         }
@@ -68,9 +72,6 @@ impl<T> OpenedThreads<T> {
             }
         }
 
-        if opened.counters.is_empty() {
-            return Err(CounterError::NoSuchProcess(process));
-        }
         Ok(opened)
     }
 
