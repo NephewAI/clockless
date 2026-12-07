@@ -9,8 +9,8 @@ const require = createRequire(import.meta.url);
 /** The native addon itself, as index.js loads it. */
 export function loadNativeBinding() {
   return require(
-    process.env.IC_ADDON_PATH ??
-      require.resolve(`../../instruction-counter.linux-${process.arch}-gnu.node`),
+    process.env.CLOCKLESS_ADDON_PATH ??
+      require.resolve(`../../clockless.linux-${process.arch}-gnu.node`),
   );
 }
 

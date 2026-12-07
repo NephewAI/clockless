@@ -3,10 +3,10 @@
 
 use std::time::Duration;
 
-use eyre::Result;
-use instruction_counter_core::{
+use clockless_core::{
     CounterError, MAX_SAFE_NUMBER, RawSample, SummedSample, convert_to_safe_number,
 };
+use eyre::Result;
 use proptest::{collection::vec, prelude::*, property_test};
 
 fn build_sample(value: u64, enabled: u64, running: u64) -> RawSample {

@@ -40,7 +40,7 @@ export function readOwnCount(events) {
 }
 
 function readSpinTargetPath() {
-  const path = process.env.IC_SPIN_TARGET_PATH;
-  if (!path) throw new Error("IC_SPIN_TARGET_PATH must point at the spin-target binary");
+  const path = process.env.CLOCKLESS_SPIN_TARGET_PATH;
+  if (!path) throw new Error("CLOCKLESS_SPIN_TARGET_PATH must point at the spin-target binary");
   return path;
 }

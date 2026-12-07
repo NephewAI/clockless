@@ -72,8 +72,8 @@ test("rejects pids beyond the 32-bit range instead of wrapping them to another p
 
 test("rejects pids the addon would wrap even when it's called directly", () => {
   const addonPath =
-    process.env.IC_ADDON_PATH ??
-    require.resolve(`../../instruction-counter.linux-${process.arch}-gnu.node`);
+    process.env.CLOCKLESS_ADDON_PATH ??
+    require.resolve(`../../clockless.linux-${process.arch}-gnu.node`);
   const binding = require(addonPath);
   for (const pid of [0, 1.5, 2 ** 31, 2 ** 32 + process.pid]) {
     assert.throws(

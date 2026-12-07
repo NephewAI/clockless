@@ -1,14 +1,14 @@
-// Seeded random cases for property tests. A failure names its seed; IC_TEST_SEED=<seed> replays it.
+// Seeded random cases for property tests. A failure names its seed; CLOCKLESS_TEST_SEED=<seed> replays it.
 
 /** Runs `check(random)` for `count` cases, each with its own seed. */
 export function forEachRandomCase(count, check) {
-  const firstSeed = Number(process.env.IC_TEST_SEED ?? Math.floor(Math.random() * 2 ** 32));
+  const firstSeed = Number(process.env.CLOCKLESS_TEST_SEED ?? Math.floor(Math.random() * 2 ** 32));
   for (let index = 0; index < count; index++) {
     const seed = (firstSeed + index) >>> 0;
     try {
       check(createRandom(seed));
     } catch (error) {
-      error.message = `${error.message} (replay with IC_TEST_SEED=${seed})`;
+      error.message = `${error.message} (replay with CLOCKLESS_TEST_SEED=${seed})`;
       throw error;
     }
   }
@@ -16,13 +16,13 @@ export function forEachRandomCase(count, check) {
 
 /** The same for async checks. */
 export async function forEachRandomCaseAsync(count, check) {
-  const firstSeed = Number(process.env.IC_TEST_SEED ?? Math.floor(Math.random() * 2 ** 32));
+  const firstSeed = Number(process.env.CLOCKLESS_TEST_SEED ?? Math.floor(Math.random() * 2 ** 32));
   for (let index = 0; index < count; index++) {
     const seed = (firstSeed + index) >>> 0;
     try {
       await check(createRandom(seed));
     } catch (error) {
-      error.message = `${error.message} (replay with IC_TEST_SEED=${seed})`;
+      error.message = `${error.message} (replay with CLOCKLESS_TEST_SEED=${seed})`;
       throw error;
     }
   }

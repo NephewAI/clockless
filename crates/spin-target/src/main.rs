@@ -5,8 +5,8 @@
 use std::{hint::black_box, io, process};
 
 use clap::Parser;
+use clockless_core::{CounterTarget, InstructionCounter};
 use eyre::{Result, WrapErr};
-use instruction_counter_core::{CounterTarget, InstructionCounter};
 use nix::sys::signal::{SigSet, Signal};
 use tracing::info;
 use tracing_subscriber::EnvFilter;

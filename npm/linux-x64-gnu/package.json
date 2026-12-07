@@ -1,14 +1,14 @@
 {
-  "name": "instruction-counter-linux-x64-gnu",
+  "name": "clockless-linux-x64-gnu",
   "version": "0.1.0",
-  "description": "Prebuilt linux-x64-gnu binary for instruction-counter.",
+  "description": "Prebuilt linux-x64-gnu binary for clockless.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/NephewAI/instruction-counter.git"
+    "url": "git+https://github.com/NephewAI/clockless.git"
   },
   "files": [
-    "instruction-counter.linux-x64-gnu.node"
+    "clockless.linux-x64-gnu.node"
   ],
   "os": [
     "linux"
@@ -19,7 +19,7 @@
   "libc": [
     "glibc"
   ],
-  "main": "instruction-counter.linux-x64-gnu.node",
+  "main": "clockless.linux-x64-gnu.node",
   "engines": {
     "node": ">=20"
   }

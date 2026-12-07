@@ -1,4 +1,4 @@
-# instruction-counter
+# clockless
 
 Count **retired user-space CPU instructions** from Node.js with Linux `perf_event_open`:
 for the calling thread, for every thread of this process, or for another process by pid.
@@ -12,7 +12,7 @@ On macOS, Windows and other platforms the package installs cleanly, and `openCou
 ## Usage
 
 ```js
-const { openCounter, CounterOpenError } = require("instruction-counter");
+const { openCounter, CounterOpenError } = require("clockless");
 
 try {
   using counter = openCounter({ scope: "thread" });
@@ -143,7 +143,7 @@ nix run .#check-unsafe -- miri node    # just these
 - `node`: the whole Node suite against an AddressSanitizer build of the addon.
 - `kani`: proofs, for every input, that the page read returns exactly what the page holds, that
   sign extension is right, and that the clock conversion never panics. Kani installs its own
-  toolchain into `~/.cache/instruction-counter/kani` the first time.
+  toolchain into `~/.cache/clockless/kani` the first time.
 
 Every `unsafe` block carries a `SAFETY:` comment; clippy rejects one without.
 

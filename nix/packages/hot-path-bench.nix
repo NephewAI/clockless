@@ -20,7 +20,7 @@ in
           name = "bench-hot-path";
           runtimeInputs = [ pkgs.nodejs_24 ];
           text = ''
-            export IC_ADDON_PATH=${addonPath config.packages.addon-x64}
+            export CLOCKLESS_ADDON_PATH=${addonPath config.packages.addon-x64}
             exec node ${benchPath} "$@"
           '';
         };
@@ -34,7 +34,7 @@ in
             pkgs.perf
           ];
           text = ''
-            export IC_ADDON_PATH=${addonPath config.packages.addon-x64-profiling}
+            export CLOCKLESS_ADDON_PATH=${addonPath config.packages.addon-x64-profiling}
             export HOT_PATH_BENCH=${benchPath}
           ''
           + builtins.readFile ./profile-hot-path.sh;

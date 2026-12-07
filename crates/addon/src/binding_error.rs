@@ -1,7 +1,7 @@
 //! This module holds `BindingError`, the failures the bindings themselves can hit, and their
 //! conversion into a napi error for JavaScript.
 
-use instruction_counter_core::JsErrorCode;
+use clockless_core::JsErrorCode;
 use strum::IntoStaticStr;
 use thiserror::Error;
 

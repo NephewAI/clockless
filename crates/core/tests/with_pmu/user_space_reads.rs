@@ -1,9 +1,7 @@
 //! Reading a calling-thread counter from user space, checked against the kernel's `read()`.
 
+use clockless_core::{CorePmu, CounterRequest, CounterResult, InheritMode, PerfCounter, TaskId};
 use eyre::Result;
-use instruction_counter_core::{
-    CorePmu, CounterRequest, CounterResult, InheritMode, PerfCounter, TaskId,
-};
 use proptest::{prelude::*, property_test, test_runner::Config};
 
 use crate::run_fixed_workload;
@@ -65,7 +63,7 @@ fn reads_only_calling_thread_counters_from_user_space() -> Result<()> {
         inherit: InheritMode::ThreadsOnly,
     })?;
 
-    if cfg!(target_arch = "x86_64") && std::env::var_os("IC_REQUIRE_USER_READS").is_some() {
+    if cfg!(target_arch = "x86_64") && std::env::var_os("CLOCKLESS_REQUIRE_USER_READS").is_some() {
         assert!(
             own.is_read_from_user_space(),
             "rdpmc reads aren't available"

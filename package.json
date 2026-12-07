@@ -1,5 +1,5 @@
 {
-  "name": "instruction-counter",
+  "name": "clockless",
   "version": "0.1.0",
   "description": "Count retired user-space CPU instructions per thread, per process or per pid with Linux perf_event_open.",
   "keywords": [
@@ -14,7 +14,7 @@
   "author": "Luke Bailey",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/NephewAI/instruction-counter.git"
+    "url": "git+https://github.com/NephewAI/clockless.git"
   },
   "files": [
     "index.js",
@@ -26,8 +26,8 @@
     "test": "node --test test/*/*.test.mjs"
   },
   "optionalDependencies": {
-    "instruction-counter-linux-arm64-gnu": "0.1.0",
-    "instruction-counter-linux-x64-gnu": "0.1.0"
+    "clockless-linux-arm64-gnu": "0.1.0",
+    "clockless-linux-x64-gnu": "0.1.0"
   },
   "engines": {
     "node": ">=20"

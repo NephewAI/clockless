@@ -2,8 +2,8 @@
 
 use std::fs;
 
+use clockless_core::{CounterTarget, InstructionCounter};
 use eyre::Result;
-use instruction_counter_core::{CounterTarget, InstructionCounter};
 
 fn count_perf_fds() -> Result<usize> {
     let mut count = 0;

@@ -154,11 +154,11 @@ function resolveNativeBinding() {
 }
 
 function listBindingCandidates(arch) {
-  const fileName = `instruction-counter.linux-${arch}-gnu.node`;
+  const fileName = `clockless.linux-${arch}-gnu.node`;
   return [
-    process.env.IC_ADDON_PATH,
+    process.env.CLOCKLESS_ADDON_PATH,
     join(__dirname, fileName),
-    `instruction-counter-linux-${arch}-gnu`,
+    `clockless-linux-${arch}-gnu`,
   ].filter(Boolean);
 }
 

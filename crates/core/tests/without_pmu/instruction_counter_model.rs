@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeSet, thread, time::Duration};
 
-use instruction_counter_core::{
+use clockless_core::{
     CounterError, CounterResult, InstructionCounter, RawSample, SampleSource, TaskId,
 };
 use proptest::{

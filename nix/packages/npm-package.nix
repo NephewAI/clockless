@@ -23,9 +23,9 @@ in
         ];
 
         env = {
-          IC_ADDON_PATH = "${config.packages.addon-x64}/${cargoWorkspace.name}.linux-x64-gnu.node";
-          IC_SPIN_TARGET_PATH = lib.getExe' config.packages.spin-target "spin-target";
-          IC_SKIP_PMU = "1";
+          CLOCKLESS_ADDON_PATH = "${config.packages.addon-x64}/${cargoWorkspace.name}.linux-x64-gnu.node";
+          CLOCKLESS_SPIN_TARGET_PATH = lib.getExe' config.packages.spin-target "spin-target";
+          CLOCKLESS_SKIP_PMU = "1";
         };
 
         postPatch = ''

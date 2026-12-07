@@ -28,7 +28,7 @@ in
           }
           ''
             mkdir -p $out
-            cp ${crates.workspaceMembers.instruction-counter-addon.build.lib}/lib/libinstruction_counter_addon.so \
+            cp ${crates.workspaceMembers.clockless-addon.build.lib}/lib/libclockless_addon.so \
               $out/${cargoWorkspace.name}.linux-${arch}-gnu.node
             chmod u+w $out/*.node
             patchelf --remove-rpath $out/*.node

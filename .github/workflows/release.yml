@@ -28,6 +28,6 @@ jobs:
           nix build .#default -o dist
           cp -rL dist npm-dist
           echo "//registry.npmjs.org/:_authToken=\${NODE_AUTH_TOKEN}" > ~/.npmrc
-          for package in instruction-counter-linux-x64-gnu instruction-counter-linux-arm64-gnu instruction-counter; do
+          for package in clockless-linux-x64-gnu clockless-linux-arm64-gnu clockless; do
             npm publish --access public --provenance "npm-dist/$package"
           done

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "crates/addon", "crates/spin-target"]
 
 [workspace.metadata]
-name = "instruction-counter"
+name = "clockless"
 
 [workspace.package]
 version = "0.1.0"
@@ -28,7 +28,7 @@ strum = { version = "0.28.0", features = ["derive"] }
 thiserror = "2.0.21"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
-instruction-counter-core = { path = "crates/core" }
+clockless-core = { path = "crates/core" }
 libc = "0.2.191"
 perf-event-open-sys = "7.1.0"
 nix = "0.32.0"

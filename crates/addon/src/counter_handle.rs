@@ -11,7 +11,7 @@ use std::{
     ptr,
 };
 
-use instruction_counter_core::{
+use clockless_core::{
     CounterError, InstructionCounter, JsErrorCode, SummedSample, convert_to_safe_number,
 };
 use napi::{

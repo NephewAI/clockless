@@ -13,7 +13,7 @@ in
     }:
     {
       checks = {
-        core-tests = cargoNix.workspaceMembers.instruction-counter-core.build.override {
+        core-tests = cargoNix.workspaceMembers.clockless-core.build.override {
           runTests = true;
         };
 

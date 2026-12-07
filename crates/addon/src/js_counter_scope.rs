@@ -1,7 +1,7 @@
 //! This module holds `JsCounterScope`, what JavaScript asks to count, and its translation into a
 //! `CounterTarget`; `JsScopeKind` is the kind of target.
 
-use instruction_counter_core::{CounterTarget, InheritMode, JsErrorCode, TaskId};
+use clockless_core::{CounterTarget, InheritMode, JsErrorCode, TaskId};
 use napi_derive::napi;
 
 use crate::binding_error::BindingError;

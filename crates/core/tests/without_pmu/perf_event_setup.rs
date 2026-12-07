@@ -7,17 +7,14 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+use clockless_core::{CorePmu, CorePmuSet, CounterRequest, InheritMode, TaskId};
 use eyre::Result;
-use instruction_counter_core::{CorePmu, CorePmuSet, CounterRequest, InheritMode, TaskId};
 use perf_event_open_sys::bindings::perf_event_attr;
 use proptest::{collection::btree_map, prelude::*, property_test};
 
 /// A fake `event_source/devices` dir of `(name, type, cpus)`; core PMUs of hybrid CPUs list their `cpus`.
 fn create_devices_dir(label: &str, pmus: &[(&str, &str, Option<&str>)]) -> Result<PathBuf> {
-    let dir = std::env::temp_dir().join(format!(
-        "instruction-counter-{label}-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("clockless-{label}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     for (name, pmu_type, cpus) in pmus {
         fs::create_dir_all(dir.join(name))?;
@@ -188,7 +185,7 @@ fn detects_core_pmus_in_any_devices_dir(
 ) {
     static CASES: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "instruction-counter-devices-{}-{}",
+        "clockless-devices-{}-{}",
         std::process::id(),
         CASES.fetch_add(1, Ordering::Relaxed)
     ));

@@ -1,7 +1,7 @@
 //! The same workload gives the same count, and counts grow exactly with its length.
 
+use clockless_core::CounterResult;
 use eyre::{Result, bail};
-use instruction_counter_core::CounterResult;
 use proptest::{prelude::*, property_test, test_runner::Config};
 
 use super::{assert_clean, count_fixed_workload, open_thread_counter};

@@ -6,7 +6,7 @@ mod workload_determinism;
 
 use std::hint::black_box;
 
-use instruction_counter_core::{CounterResult, CounterTarget, InstructionCounter, SummedSample};
+use clockless_core::{CounterResult, CounterTarget, InstructionCounter, SummedSample};
 
 /// # Run Fixed Workload
 ///

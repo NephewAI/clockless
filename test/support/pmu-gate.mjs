@@ -7,15 +7,15 @@ export const counterApi = require("../../index.js");
 
 const openFailure = findOpenFailure();
 
-if (process.env.IC_REQUIRE_PMU === "1" && openFailure) {
-  throw new Error(`IC_REQUIRE_PMU=1 but a counter won't open: ${openFailure}`);
+if (process.env.CLOCKLESS_REQUIRE_PMU === "1" && openFailure) {
+  throw new Error(`CLOCKLESS_REQUIRE_PMU=1 but a counter won't open: ${openFailure}`);
 }
 
 /** `test()` options that skip when no counter can be opened here. */
 export const needsPmu = {
   skip:
-    process.env.IC_SKIP_PMU === "1"
-      ? "IC_SKIP_PMU=1"
+    process.env.CLOCKLESS_SKIP_PMU === "1"
+      ? "CLOCKLESS_SKIP_PMU=1"
       : openFailure
         ? `no counter: ${openFailure}`
         : false,

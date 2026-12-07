@@ -1,5 +1,5 @@
 {
-  description = "Instruction counter";
+  description = "clockless: count retired instructions instead of timing with a clock";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

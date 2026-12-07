@@ -113,14 +113,14 @@ rec {
   # You can override the features with
   # workspaceMembers."${crateName}".build.override { features = [ "default" "feature1" ... ]; }.
   workspaceMembers = {
-    "instruction-counter-addon" = rec {
-      packageId = "instruction-counter-addon";
+    "clockless-addon" = rec {
+      packageId = "clockless-addon";
       build = internal.buildRustCrateWithFeatures {
-        packageId = "instruction-counter-addon";
+        packageId = "clockless-addon";
       };
       # The test executables, not run. Overridable like `build`.
       buildTests = internal.buildRustCrateWithFeatures {
-        packageId = "instruction-counter-addon";
+        packageId = "clockless-addon";
         buildTests = true;
       };
 
@@ -128,14 +128,14 @@ rec {
       # File a bug if you depend on any for non-debug work!
       debug = internal.debugCrate { inherit packageId; };
     };
-    "instruction-counter-core" = rec {
-      packageId = "instruction-counter-core";
+    "clockless-core" = rec {
+      packageId = "clockless-core";
       build = internal.buildRustCrateWithFeatures {
-        packageId = "instruction-counter-core";
+        packageId = "clockless-core";
       };
       # The test executables, not run. Overridable like `build`.
       buildTests = internal.buildRustCrateWithFeatures {
-        packageId = "instruction-counter-core";
+        packageId = "clockless-core";
         buildTests = true;
       };
 
@@ -143,14 +143,14 @@ rec {
       # File a bug if you depend on any for non-debug work!
       debug = internal.debugCrate { inherit packageId; };
     };
-    "instruction-counter-spin-target" = rec {
-      packageId = "instruction-counter-spin-target";
+    "clockless-spin-target" = rec {
+      packageId = "clockless-spin-target";
       build = internal.buildRustCrateWithFeatures {
-        packageId = "instruction-counter-spin-target";
+        packageId = "clockless-spin-target";
       };
       # The test executables, not run. Overridable like `build`.
       buildTests = internal.buildRustCrateWithFeatures {
-        packageId = "instruction-counter-spin-target";
+        packageId = "clockless-spin-target";
         buildTests = true;
       };
 
@@ -1022,6 +1022,197 @@ rec {
         edition = "2024";
         readme = "README.md";
         sha256 = "0y9asv286gc92n02i11f5h15h91ljizjx4cz3j5dz8dkfqw1p4p0";
+
+      };
+      "clockless-addon" = rec {
+        crateName = "clockless-addon";
+        version = "0.1.0";
+        edition = "2024";
+        localCrate = {
+          relativePath = "/crates/addon";
+          src = localCratesSrc "/crates/addon";
+        };
+        # The source with the default filter. With `localCratesFileset`, the
+        # crate is built from `internal.filesetLocalCrateSrc` instead.
+        src = lib.cleanSourceWith {
+          filter = sourceFilter;
+          src = localCrate.src;
+        };
+        libName = "clockless_addon";
+        libDoctest = false;
+        type = [ "cdylib" ];
+        dependencies = [
+          {
+            name = "clockless-core";
+            packageId = "clockless-core";
+            features = [ "napi" ];
+          }
+          {
+            name = "napi";
+            packageId = "napi";
+            usesDefaultFeatures = false;
+            features = [ "napi9" ];
+          }
+          {
+            name = "napi-derive";
+            packageId = "napi-derive";
+          }
+          {
+            name = "strum";
+            packageId = "strum";
+            features = [ "derive" ];
+          }
+          {
+            name = "thiserror";
+            packageId = "thiserror";
+          }
+          {
+            name = "tracing-subscriber";
+            packageId = "tracing-subscriber";
+            features = [
+              "env-filter"
+              "json"
+            ];
+          }
+        ];
+        buildDependencies = [
+          {
+            name = "napi-build";
+            packageId = "napi-build";
+          }
+        ];
+
+      };
+      "clockless-core" = rec {
+        crateName = "clockless-core";
+        version = "0.1.0";
+        edition = "2024";
+        localCrate = {
+          relativePath = "/crates/core";
+          src = localCratesSrc "/crates/core";
+        };
+        # The source with the default filter. With `localCratesFileset`, the
+        # crate is built from `internal.filesetLocalCrateSrc` instead.
+        src = lib.cleanSourceWith {
+          filter = sourceFilter;
+          src = localCrate.src;
+        };
+        libName = "clockless_core";
+        dependencies = [
+          {
+            name = "libc";
+            packageId = "libc";
+          }
+          {
+            name = "napi";
+            packageId = "napi";
+            optional = true;
+            usesDefaultFeatures = false;
+            features = [ "napi9" ];
+          }
+          {
+            name = "nix";
+            packageId = "nix";
+            optional = true;
+          }
+          {
+            name = "perf-event-open-sys";
+            packageId = "perf-event-open-sys";
+          }
+          {
+            name = "strum";
+            packageId = "strum";
+            features = [ "derive" ];
+          }
+          {
+            name = "thiserror";
+            packageId = "thiserror";
+          }
+          {
+            name = "tracing";
+            packageId = "tracing";
+          }
+        ];
+        devDependencies = [
+          {
+            name = "eyre";
+            packageId = "eyre";
+          }
+          {
+            name = "perf-event-open-sys";
+            packageId = "perf-event-open-sys";
+          }
+          {
+            name = "proptest";
+            packageId = "proptest";
+            features = [ "attr-macro" ];
+          }
+        ];
+        features = {
+          "napi" = [
+            "dep:napi"
+            "dep:nix"
+          ];
+        };
+        resolvedDefaultFeatures = [ "napi" ];
+      };
+      "clockless-spin-target" = rec {
+        crateName = "clockless-spin-target";
+        version = "0.1.0";
+        edition = "2024";
+        crateBin = [
+          {
+            name = "spin-target";
+            path = "src/main.rs";
+            requiredFeatures = [ ];
+          }
+        ];
+        localCrate = {
+          relativePath = "/crates/spin-target";
+          src = localCratesSrc "/crates/spin-target";
+        };
+        # The source with the default filter. With `localCratesFileset`, the
+        # crate is built from `internal.filesetLocalCrateSrc` instead.
+        src = lib.cleanSourceWith {
+          filter = sourceFilter;
+          src = localCrate.src;
+        };
+        dependencies = [
+          {
+            name = "clap";
+            packageId = "clap";
+            features = [ "derive" ];
+          }
+          {
+            name = "clockless-core";
+            packageId = "clockless-core";
+          }
+          {
+            name = "color-eyre";
+            packageId = "color-eyre";
+          }
+          {
+            name = "eyre";
+            packageId = "eyre";
+          }
+          {
+            name = "nix";
+            packageId = "nix";
+            features = [ "signal" ];
+          }
+          {
+            name = "tracing";
+            packageId = "tracing";
+          }
+          {
+            name = "tracing-subscriber";
+            packageId = "tracing-subscriber";
+            features = [
+              "env-filter"
+              "json"
+            ];
+          }
+        ];
 
       };
       "color-eyre" = rec {
@@ -2035,197 +2226,6 @@ rec {
           "default"
           "std"
         ];
-      };
-      "instruction-counter-addon" = rec {
-        crateName = "instruction-counter-addon";
-        version = "0.1.0";
-        edition = "2024";
-        localCrate = {
-          relativePath = "/crates/addon";
-          src = localCratesSrc "/crates/addon";
-        };
-        # The source with the default filter. With `localCratesFileset`, the
-        # crate is built from `internal.filesetLocalCrateSrc` instead.
-        src = lib.cleanSourceWith {
-          filter = sourceFilter;
-          src = localCrate.src;
-        };
-        libName = "instruction_counter_addon";
-        libDoctest = false;
-        type = [ "cdylib" ];
-        dependencies = [
-          {
-            name = "instruction-counter-core";
-            packageId = "instruction-counter-core";
-            features = [ "napi" ];
-          }
-          {
-            name = "napi";
-            packageId = "napi";
-            usesDefaultFeatures = false;
-            features = [ "napi9" ];
-          }
-          {
-            name = "napi-derive";
-            packageId = "napi-derive";
-          }
-          {
-            name = "strum";
-            packageId = "strum";
-            features = [ "derive" ];
-          }
-          {
-            name = "thiserror";
-            packageId = "thiserror";
-          }
-          {
-            name = "tracing-subscriber";
-            packageId = "tracing-subscriber";
-            features = [
-              "env-filter"
-              "json"
-            ];
-          }
-        ];
-        buildDependencies = [
-          {
-            name = "napi-build";
-            packageId = "napi-build";
-          }
-        ];
-
-      };
-      "instruction-counter-core" = rec {
-        crateName = "instruction-counter-core";
-        version = "0.1.0";
-        edition = "2024";
-        localCrate = {
-          relativePath = "/crates/core";
-          src = localCratesSrc "/crates/core";
-        };
-        # The source with the default filter. With `localCratesFileset`, the
-        # crate is built from `internal.filesetLocalCrateSrc` instead.
-        src = lib.cleanSourceWith {
-          filter = sourceFilter;
-          src = localCrate.src;
-        };
-        libName = "instruction_counter_core";
-        dependencies = [
-          {
-            name = "libc";
-            packageId = "libc";
-          }
-          {
-            name = "napi";
-            packageId = "napi";
-            optional = true;
-            usesDefaultFeatures = false;
-            features = [ "napi9" ];
-          }
-          {
-            name = "nix";
-            packageId = "nix";
-            optional = true;
-          }
-          {
-            name = "perf-event-open-sys";
-            packageId = "perf-event-open-sys";
-          }
-          {
-            name = "strum";
-            packageId = "strum";
-            features = [ "derive" ];
-          }
-          {
-            name = "thiserror";
-            packageId = "thiserror";
-          }
-          {
-            name = "tracing";
-            packageId = "tracing";
-          }
-        ];
-        devDependencies = [
-          {
-            name = "eyre";
-            packageId = "eyre";
-          }
-          {
-            name = "perf-event-open-sys";
-            packageId = "perf-event-open-sys";
-          }
-          {
-            name = "proptest";
-            packageId = "proptest";
-            features = [ "attr-macro" ];
-          }
-        ];
-        features = {
-          "napi" = [
-            "dep:napi"
-            "dep:nix"
-          ];
-        };
-        resolvedDefaultFeatures = [ "napi" ];
-      };
-      "instruction-counter-spin-target" = rec {
-        crateName = "instruction-counter-spin-target";
-        version = "0.1.0";
-        edition = "2024";
-        crateBin = [
-          {
-            name = "spin-target";
-            path = "src/main.rs";
-            requiredFeatures = [ ];
-          }
-        ];
-        localCrate = {
-          relativePath = "/crates/spin-target";
-          src = localCratesSrc "/crates/spin-target";
-        };
-        # The source with the default filter. With `localCratesFileset`, the
-        # crate is built from `internal.filesetLocalCrateSrc` instead.
-        src = lib.cleanSourceWith {
-          filter = sourceFilter;
-          src = localCrate.src;
-        };
-        dependencies = [
-          {
-            name = "clap";
-            packageId = "clap";
-            features = [ "derive" ];
-          }
-          {
-            name = "color-eyre";
-            packageId = "color-eyre";
-          }
-          {
-            name = "eyre";
-            packageId = "eyre";
-          }
-          {
-            name = "instruction-counter-core";
-            packageId = "instruction-counter-core";
-          }
-          {
-            name = "nix";
-            packageId = "nix";
-            features = [ "signal" ];
-          }
-          {
-            name = "tracing";
-            packageId = "tracing";
-          }
-          {
-            name = "tracing-subscriber";
-            packageId = "tracing-subscriber";
-            features = [
-              "env-filter"
-              "json"
-            ];
-          }
-        ];
-
       };
       "is_terminal_polyfill" = rec {
         crateName = "is_terminal_polyfill";
@@ -5498,9 +5498,9 @@ rec {
     # The package ids of the workspace members, whose features are unified
     # with featureUnification = "workspace".
     workspaceMemberIds = [
-      "instruction-counter-addon"
-      "instruction-counter-core"
-      "instruction-counter-spin-target"
+      "clockless-addon"
+      "clockless-core"
+      "clockless-spin-target"
     ];
 
     # The cargo profiles of the workspace with the settings of the

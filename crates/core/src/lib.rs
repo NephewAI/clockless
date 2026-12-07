@@ -2,12 +2,12 @@
 //! thread, for every thread of this process, or for another process by pid.
 //!
 //! ```no_run
-//! use instruction_counter_core::{CounterTarget, InstructionCounter};
+//! use clockless_core::{CounterTarget, InstructionCounter};
 //!
 //! let mut counter = InstructionCounter::new(CounterTarget::CurrentThread)?;
 //! let (total, reading) = counter.measure(|| (0..1_000u64).sum::<u64>())?;
 //! println!("{total} took {} instructions", reading.instructions);
-//! # Ok::<(), instruction_counter_core::CounterError>(())
+//! # Ok::<(), clockless_core::CounterError>(())
 //! ```
 //!
 //! - `instruction_counter`: opening counters, start, read and stop, and the readings.

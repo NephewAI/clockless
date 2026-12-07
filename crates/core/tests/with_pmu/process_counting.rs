@@ -2,8 +2,8 @@
 
 use std::thread;
 
+use clockless_core::{CounterTarget, InheritMode, InstructionCounter, TaskId};
 use eyre::{Result, eyre};
-use instruction_counter_core::{CounterTarget, InheritMode, InstructionCounter, TaskId};
 
 use super::{assert_clean, count_fixed_workload, open_thread_counter, run_fixed_workload};
 

@@ -1,6 +1,6 @@
 [package]
-name = "instruction-counter-addon"
-description = "N-API bindings for instruction-counter."
+name = "clockless-addon"
+description = "N-API bindings for clockless."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,7 @@ rust-version.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-instruction-counter-core = { workspace = true, features = ["napi"] }
+clockless-core = { workspace = true, features = ["napi"] }
 napi.workspace = true
 napi-derive.workspace = true
 strum.workspace = true

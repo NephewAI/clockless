@@ -216,6 +216,47 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "clockless-addon"
+version = "0.1.0"
+dependencies = [
+ "clockless-core",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "strum",
+ "thiserror",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "clockless-core"
+version = "0.1.0"
+dependencies = [
+ "eyre",
+ "libc",
+ "napi",
+ "nix",
+ "perf-event-open-sys",
+ "proptest",
+ "strum",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "clockless-spin-target"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "clockless-core",
+ "color-eyre",
+ "eyre",
+ "nix",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "color-eyre"
 version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -461,47 +502,6 @@ checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
 dependencies = [
  "equivalent",
  "hashbrown",
-]
-
-[[package]]
-name = "instruction-counter-addon"
-version = "0.1.0"
-dependencies = [
- "instruction-counter-core",
- "napi",
- "napi-build",
- "napi-derive",
- "strum",
- "thiserror",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "instruction-counter-core"
-version = "0.1.0"
-dependencies = [
- "eyre",
- "libc",
- "napi",
- "nix",
- "perf-event-open-sys",
- "proptest",
- "strum",
- "thiserror",
- "tracing",
-]
-
-[[package]]
-name = "instruction-counter-spin-target"
-version = "0.1.0"
-dependencies = [
- "clap",
- "color-eyre",
- "eyre",
- "instruction-counter-core",
- "nix",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

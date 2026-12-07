@@ -11,7 +11,7 @@ permissions:
 env:
   # Tries to open a thread counter and prints the outcome, including the OS error if it fails.
   TRY_OPEN_COUNTER: >-
-    try { require(process.env.IC_PACKAGE ?? "./index.js").openCounter({ scope: "thread" }).close();
+    try { require(process.env.CLOCKLESS_PACKAGE ?? "./index.js").openCounter({ scope: "thread" }).close();
     console.log(JSON.stringify({ opened: true })) } catch (error) {
     console.log(JSON.stringify({ opened: false, code: error.code, message: error.message })) }
 
@@ -39,8 +39,8 @@ jobs:
           cd consumer
           npm init -y > /dev/null
           npm install --ignore-scripts --omit=optional --no-audit --no-fund \
-            ../packs/instruction-counter-0.1.0.tgz ../packs/instruction-counter-linux-x64-gnu-0.1.0.tgz
-          IC_PACKAGE=instruction-counter node -e "$TRY_OPEN_COUNTER"
+            ../packs/clockless-0.1.0.tgz ../packs/clockless-linux-x64-gnu-0.1.0.tgz
+          CLOCKLESS_PACKAGE=clockless node -e "$TRY_OPEN_COUNTER"
       - uses: actions/upload-artifact@v7
         with:
           name: npm-dist
@@ -62,7 +62,7 @@ jobs:
           ls /sys/bus/event_source/devices/
       - name: Build the addon and Node
         run: |
-          echo "IC_ADDON_PATH=$(nix build --no-link --print-out-paths .#addon-x64)/instruction-counter.linux-x64-gnu.node" >> "$GITHUB_ENV"
+          echo "CLOCKLESS_ADDON_PATH=$(nix build --no-link --print-out-paths .#addon-x64)/clockless.linux-x64-gnu.node" >> "$GITHUB_ENV"
           echo "NODE_BIN=$(nix build --no-link --print-out-paths nixpkgs#nodejs_24)/bin/node" >> "$GITHUB_ENV"
       - name: Try counting as the runner user
         id: probe
@@ -71,7 +71,7 @@ jobs:
           echo "$outcome"
           echo "opened=$(jq -r .opened <<< "$outcome")" >> "$GITHUB_OUTPUT"
       - name: Try counting as root
-        run: sudo env IC_ADDON_PATH="$IC_ADDON_PATH" "$NODE_BIN" -e "$TRY_OPEN_COUNTER"
+        run: sudo env CLOCKLESS_ADDON_PATH="$CLOCKLESS_ADDON_PATH" "$NODE_BIN" -e "$TRY_OPEN_COUNTER"
       - name: Run the PMU suite when this runner can count
         if: steps.probe.outputs.opened == 'true'
         run: nix run .#test-pmu
@@ -86,7 +86,7 @@ jobs:
       - name: Fail with EPERM under Docker's default seccomp profile
         run: |
           outcome=$(docker run --rm -v "$PWD:/src:ro" -v /nix/store:/nix/store:ro \
-            -e IC_ADDON_PATH="$IC_ADDON_PATH" -w /src node:24-bookworm-slim \
+            -e CLOCKLESS_ADDON_PATH="$CLOCKLESS_ADDON_PATH" -w /src node:24-bookworm-slim \
             node -e "$TRY_OPEN_COUNTER")
           echo "$outcome"
           jq -e '.opened == false and .code == "EPERM"' <<< "$outcome"
@@ -117,8 +117,8 @@ jobs:
         run: |
           mkdir consumer && cd consumer
           npm init -y > /dev/null
-          npm pack ../npm-dist/instruction-counter
-          npm install --ignore-scripts --omit=optional --no-audit --no-fund ./instruction-counter-0.1.0.tgz
-          outcome=$(IC_PACKAGE=instruction-counter node -e "$TRY_OPEN_COUNTER")
+          npm pack ../npm-dist/clockless
+          npm install --ignore-scripts --omit=optional --no-audit --no-fund ./clockless-0.1.0.tgz
+          outcome=$(CLOCKLESS_PACKAGE=clockless node -e "$TRY_OPEN_COUNTER")
           echo "$outcome"
           [ "$(node -p "JSON.parse(process.argv[1]).code" "$outcome")" = not-linux ]

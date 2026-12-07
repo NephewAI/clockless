@@ -7,7 +7,7 @@
 
 use std::ptr::NonNull;
 
-use instruction_counter_core::{PageClock, PageReading, read_counter_page, sign_extend_counter};
+use clockless_core::{PageClock, PageReading, read_counter_page, sign_extend_counter};
 use perf_event_open_sys::bindings::perf_event_mmap_page;
 
 #[kani::proof]

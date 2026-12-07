@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use instruction_counter_core::{PageClock, RawSample, read_counter_page, sign_extend_counter};
+use clockless_core::{PageClock, RawSample, read_counter_page, sign_extend_counter};
 use perf_event_open_sys::bindings::{
     perf_event_mmap_page, perf_event_mmap_page__bindgen_ty_1__bindgen_ty_1,
 };

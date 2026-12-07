@@ -37,7 +37,7 @@ run_step() {
 
 check_miri() {
   CARGO_TARGET_DIR=target/miri PROPTEST_CASES=16 MIRIFLAGS=-Zmiri-disable-isolation \
-    cargo miri test -j "$jobs" -p instruction-counter-core --test without_pmu
+    cargo miri test -j "$jobs" -p clockless-core --test without_pmu
 }
 
 # Sanitizers are target modifiers: std must be rebuilt with the same one.
@@ -50,25 +50,25 @@ run_sanitized() {
 }
 
 check_address() {
-  IC_REQUIRE_USER_READS=1 run_sanitized address test --no-fail-fast -p instruction-counter-core -- \
+  CLOCKLESS_REQUIRE_USER_READS=1 run_sanitized address test --no-fail-fast -p clockless-core -- \
     --include-ignored "${count_sensitive[@]}"
 }
 
 check_thread() {
-  run_sanitized thread test -p instruction-counter-core --test without_pmu -- --skip fork
+  run_sanitized thread test -p clockless-core --test without_pmu -- --skip fork
 }
 
 # Rust doesn't link the ASan runtime into a shared library, so Node preloads rustc's own.
 check_node() {
   local build="$PWD/target/sanitize-node" runtime
-  run_sanitized address build -p instruction-counter-addon || return 1
+  run_sanitized address build -p clockless-addon || return 1
   mkdir -p "$build"
   runtime="$(rustc --print sysroot)/lib/rustlib/$target/lib/librustc-nightly_rt.asan.a"
   cc -shared -o "$build/librustc-asan.so" \
     -Wl,--whole-archive "$runtime" -Wl,--no-whole-archive -lpthread -ldl -lm -lrt || return 1
-  cp "target/sanitize-address/$target/debug/libinstruction_counter_addon.so" "$build/addon.node"
+  cp "target/sanitize-address/$target/debug/libclockless_addon.so" "$build/addon.node"
   LD_PRELOAD="$build/librustc-asan.so" ASAN_OPTIONS=detect_leaks=0 \
-    IC_ADDON_PATH="$build/addon.node" IC_SPIN_TARGET_PATH="$SPIN_TARGET" IC_REQUIRE_PMU=1 \
+    CLOCKLESS_ADDON_PATH="$build/addon.node" CLOCKLESS_SPIN_TARGET_PATH="$SPIN_TARGET" CLOCKLESS_REQUIRE_PMU=1 \
     node --test test/*/*.test.mjs
 }
 

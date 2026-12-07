@@ -1,5 +1,5 @@
 [package]
-name = "instruction-counter-core"
+name = "clockless-core"
 description = "Per-thread and per-process retired user-space instruction counting via perf_event_open."
 version.workspace = true
 edition.workspace = true

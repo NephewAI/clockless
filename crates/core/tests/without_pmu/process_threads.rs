@@ -7,8 +7,8 @@ use std::{
     rc::Rc,
 };
 
+use clockless_core::{CounterError, CounterResult, TaskId, open_every_thread};
 use eyre::Result;
-use instruction_counter_core::{CounterError, CounterResult, TaskId, open_every_thread};
 use proptest::{collection::vec, prelude::*, property_test};
 
 /// # Process Mutation

@@ -67,12 +67,12 @@ impl<S: SampleSource> InstructionCounter<S> {
     /// with the reading.
     ///
     /// ```no_run
-    /// use instruction_counter_core::{CounterTarget, InstructionCounter};
+    /// use clockless_core::{CounterTarget, InstructionCounter};
     ///
     /// let mut counter = InstructionCounter::new(CounterTarget::CurrentThread)?;
     /// let (total, reading) = counter.measure(|| (0..1_000u64).sum::<u64>())?;
     /// println!("{total} took {} instructions", reading.instructions);
-    /// # Ok::<(), instruction_counter_core::CounterError>(())
+    /// # Ok::<(), clockless_core::CounterError>(())
     /// ```
     pub fn measure<T>(&mut self, work: impl FnOnce() -> T) -> CounterResult<(T, SummedSample)> {
         self.start()?;
