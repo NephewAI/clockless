@@ -75,9 +75,12 @@ is gone.
 
 ## How it counts
 
-- Counting runs from `openCounter`; `start()` takes a baseline and `read()` is one `read(2)`
-  per thread fd, so starting and reading add a small, constant number of instructions.
-  There is no helper process and no `/proc` access inside a counted region.
+- Counting runs from `openCounter`; `start()` takes a baseline and `read()` reads the counters
+  again, so starting and reading add a small, constant number of instructions. There is no
+  helper process and no `/proc` access inside a counted region.
+- A `thread` counter is read in user space with `rdpmc` on x86-64 where the kernel allows it
+  (the default), with no syscall: a `start()` and `stop()` pair takes about 250 ns on a Zen 5.
+  Otherwise, and for `process` and `pid`, each read is one `read(2)` per thread.
 - `process` and `pid` open one `inherit` counter per existing thread. Threads created later
   inherit their creator's counter. The thread list is read again after opening, and if
   anything appeared the counters are reopened, so no thread is missed or counted twice.

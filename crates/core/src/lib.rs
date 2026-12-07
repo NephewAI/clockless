@@ -39,4 +39,5 @@ pub use perf_event::{
     counter_request::{CounterRequest, InheritMode},
     task_id::TaskId,
     thread_counters::ThreadCounters,
+    user_counter_page::UserCounterPage,
 };

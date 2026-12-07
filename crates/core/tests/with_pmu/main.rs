@@ -1,6 +1,7 @@
 //! Tests that need a working PMU, so they're ignored unless run with `--include-ignored`.
 
 mod process_counting;
+mod user_space_reads;
 mod workload_determinism;
 
 use std::hint::black_box;
