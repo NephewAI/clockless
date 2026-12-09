@@ -52,8 +52,9 @@ processes of the same user.
 
 Only user-space instructions are counted (kernel and hypervisor excluded). Counts are never
 scaled. If the kernel multiplexed the counter (`timeRunningNs < timeEnabledNs`), `read()` and
-`stop()` throw `MultiplexedReadError`. Running can be a few microseconds ahead of enabled; that
-is not multiplexing and is not flagged. Pass `{ allowMultiplexed: true }` as `openCounter`'s
+`stop()` throw `MultiplexedReadError`. Running can be a few microseconds either side of enabled;
+that is the kernel reading two clocks a moment apart, not multiplexing, so a gap of up to 100 µs
+is not flagged. Pass `{ allowMultiplexed: true }` as `openCounter`'s
 options to get the flagged reading instead.
 
 Each counter takes one hardware counter per thread (one per core type on hybrid CPUs). A thread

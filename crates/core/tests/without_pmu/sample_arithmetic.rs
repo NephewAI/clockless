@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use clockless_core::{
-    CounterError, MAX_SAFE_NUMBER, RawSample, SummedSample, convert_to_safe_number,
+    CLOCK_SKEW_TOLERANCE, CounterError, MAX_SAFE_NUMBER, RawSample, SummedSample,
+    convert_to_safe_number,
 };
 use eyre::Result;
 use proptest::{collection::vec, prelude::*, property_test};
@@ -124,15 +125,15 @@ fn flags_the_sum_when_any_thread_is_multiplexed(
     );
 }
 
-/// Multiplexing only ever leaves a counter running for less time than it was enabled. Running ahead
-/// of enabled is the kernel's two clocks being read a moment apart, not a lost count.
+/// Multiplexing leaves a counter running for whole slices less than it was enabled. A gap within
+/// the tolerance either way is the kernel's two clocks being read a moment apart.
 #[property_test]
-fn flags_a_thread_only_when_running_falls_short_of_enabled(
+fn flags_a_thread_only_when_running_falls_short_of_enabled_past_the_tolerance(
     #[strategy = any_sample()] sample: RawSample,
 ) {
     prop_assert_eq!(
         sample.is_multiplexed(),
-        sample.time_running < sample.time_enabled
+        sample.time_enabled.saturating_sub(sample.time_running) > CLOCK_SKEW_TOLERANCE
     );
 }
 
@@ -142,6 +143,17 @@ fn leaves_running_slightly_ahead_of_enabled_unflagged() {
         value: 232_192_492,
         time_enabled: Duration::from_nanos(52_283_049),
         time_running: Duration::from_nanos(52_292_607),
+    };
+    assert!(!skewed.is_multiplexed());
+}
+
+/// A reading from a GB10's Cortex-A725 cores under a Postgres-heavy test file.
+#[test]
+fn leaves_running_slightly_behind_enabled_unflagged() {
+    let skewed = RawSample {
+        value: 587_904_079,
+        time_enabled: Duration::from_nanos(133_321_616),
+        time_running: Duration::from_nanos(133_317_936),
     };
     assert!(!skewed.is_multiplexed());
 }
@@ -168,7 +180,10 @@ fn merges_hybrid_pmus_cleanly_only_when_core_types_cover_enabled_time(
     let efficiency = build_sample(1, enabled, off_core - shortfall);
 
     let merged = performance.merge_pmu_sample(&efficiency)?;
-    prop_assert_eq!(merged.is_multiplexed(), shortfall != 0);
+    prop_assert_eq!(
+        merged.is_multiplexed(),
+        Duration::from_nanos(shortfall) > CLOCK_SKEW_TOLERANCE
+    );
 }
 
 #[property_test]
