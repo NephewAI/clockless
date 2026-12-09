@@ -27,6 +27,10 @@ fn clean_sample() -> impl Strategy<Value = RawSample> {
     (0u64..1 << 40, 0u64..1 << 40).prop_map(|(value, time)| build_sample(value, time, time))
 }
 
+fn tolerance_nanos() -> u64 {
+    u64::try_from(CLOCK_SKEW_TOLERANCE.as_nanos()).unwrap_or(u64::MAX)
+}
+
 fn any_threads() -> impl Strategy<Value = Vec<RawSample>> {
     vec(any_sample(), 0..16)
 }
@@ -145,6 +149,41 @@ fn leaves_running_slightly_ahead_of_enabled_unflagged() {
         time_running: Duration::from_nanos(52_292_607),
     };
     assert!(!skewed.is_multiplexed());
+}
+
+#[test]
+fn flags_a_shortfall_only_past_the_tolerance() {
+    let at = RawSample {
+        value: 1,
+        time_enabled: Duration::from_millis(50),
+        time_running: Duration::from_millis(50) - CLOCK_SKEW_TOLERANCE,
+    };
+    let past = RawSample {
+        time_running: at.time_running - Duration::from_nanos(1),
+        ..at
+    };
+    assert!(!at.is_multiplexed());
+    assert!(past.is_multiplexed());
+}
+
+#[property_test]
+fn never_flags_running_ahead_of_enabled(
+    #[strategy = 0u64..1 << 40] enabled: u64,
+    #[strategy = 0u64..1 << 40] ahead: u64,
+) {
+    prop_assert!(!build_sample(1, enabled, enabled + ahead).is_multiplexed());
+}
+
+/// Skew is judged per thread, so many threads each within the tolerance never flag their sum.
+#[property_test]
+fn judges_skew_per_thread_rather_than_on_the_sum(
+    #[strategy = vec((0u64..1 << 40, 0..=tolerance_nanos()), 1..64)] threads: Vec<(u64, u64)>,
+) {
+    let samples: Vec<RawSample> = threads
+        .iter()
+        .map(|&(running, shortfall)| build_sample(1, running + shortfall, running))
+        .collect();
+    prop_assert!(!SummedSample::sum_threads(&samples)?.multiplexed);
 }
 
 /// A reading from a GB10's Cortex-A725 cores under a Postgres-heavy test file.
