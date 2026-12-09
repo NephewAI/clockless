@@ -1,6 +1,6 @@
 {
   "name": "clockless",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Count retired user-space CPU instructions per thread, per process or per pid with Linux perf_event_open.",
   "keywords": [
     "benchmark",
@@ -33,8 +33,8 @@
     "test": "node --test test/*/*.test.mjs"
   },
   "optionalDependencies": {
-    "clockless-linux-arm64-gnu": "0.1.1",
-    "clockless-linux-x64-gnu": "0.1.1"
+    "clockless-linux-arm64-gnu": "0.2.0",
+    "clockless-linux-x64-gnu": "0.2.0"
   },
   "engines": {
     "node": ">=20"
