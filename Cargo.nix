@@ -1026,7 +1026,7 @@ rec {
       };
       "clockless-addon" = rec {
         crateName = "clockless-addon";
-        version = "0.1.1";
+        version = "0.2.0";
         edition = "2024";
         localCrate = {
           relativePath = "/crates/addon";
@@ -1085,7 +1085,7 @@ rec {
       };
       "clockless-core" = rec {
         crateName = "clockless-core";
-        version = "0.1.1";
+        version = "0.2.0";
         edition = "2024";
         localCrate = {
           relativePath = "/crates/core";
@@ -1158,7 +1158,7 @@ rec {
       };
       "clockless-spin-target" = rec {
         crateName = "clockless-spin-target";
-        version = "0.1.1";
+        version = "0.2.0";
         edition = "2024";
         crateBin = [
           {
