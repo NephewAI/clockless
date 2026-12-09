@@ -8,6 +8,10 @@ use crate::{CounterError, CounterResult};
 /// The largest integer a JavaScript number holds exactly, 2^53.
 pub const MAX_SAFE_NUMBER: u128 = 1 << 53;
 
+/// How far the kernel's enabled and running clocks may drift apart without multiplexing: a tenth
+/// of the shortest multiplexing slice, 1 ms.
+pub const CLOCK_SKEW_TOLERANCE: Duration = Duration::from_micros(100);
+
 /// # Summed Sample
 ///
 /// A counter's reading: every thread's sample added up.
@@ -68,10 +72,10 @@ impl RawSample {
     /// # Is Multiplexed
     ///
     /// Whether the counter ran for less time than it was enabled, so its value is incomplete. The
-    /// kernel reads the two clocks a moment apart, so running can come out slightly ahead; that's
-    /// not multiplexing.
+    /// kernel reads the two clocks a moment apart, so running can land a few microseconds either
+    /// side of enabled; that's not multiplexing, which loses whole slices.
     pub fn is_multiplexed(&self) -> bool {
-        self.time_running < self.time_enabled
+        self.time_enabled.saturating_sub(self.time_running) > CLOCK_SKEW_TOLERANCE
     }
 
     /// # Merge PMU Sample

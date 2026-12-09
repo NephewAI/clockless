@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use clockless_core::{
-    CounterError, MAX_SAFE_NUMBER, RawSample, SummedSample, convert_to_safe_number,
+    CLOCK_SKEW_TOLERANCE, CounterError, MAX_SAFE_NUMBER, RawSample, SummedSample,
+    convert_to_safe_number,
 };
 use eyre::Result;
 use proptest::{collection::vec, prelude::*, property_test};
@@ -24,6 +25,10 @@ fn any_sample() -> impl Strategy<Value = RawSample> {
 
 fn clean_sample() -> impl Strategy<Value = RawSample> {
     (0u64..1 << 40, 0u64..1 << 40).prop_map(|(value, time)| build_sample(value, time, time))
+}
+
+fn tolerance_nanos() -> u64 {
+    u64::try_from(CLOCK_SKEW_TOLERANCE.as_nanos()).unwrap_or(u64::MAX)
 }
 
 fn any_threads() -> impl Strategy<Value = Vec<RawSample>> {
@@ -124,15 +129,15 @@ fn flags_the_sum_when_any_thread_is_multiplexed(
     );
 }
 
-/// Multiplexing only ever leaves a counter running for less time than it was enabled. Running ahead
-/// of enabled is the kernel's two clocks being read a moment apart, not a lost count.
+/// Multiplexing leaves a counter running for whole slices less than it was enabled. A gap within
+/// the tolerance either way is the kernel's two clocks being read a moment apart.
 #[property_test]
-fn flags_a_thread_only_when_running_falls_short_of_enabled(
+fn flags_a_thread_only_when_running_falls_short_of_enabled_past_the_tolerance(
     #[strategy = any_sample()] sample: RawSample,
 ) {
     prop_assert_eq!(
         sample.is_multiplexed(),
-        sample.time_running < sample.time_enabled
+        sample.time_enabled.saturating_sub(sample.time_running) > CLOCK_SKEW_TOLERANCE
     );
 }
 
@@ -142,6 +147,52 @@ fn leaves_running_slightly_ahead_of_enabled_unflagged() {
         value: 232_192_492,
         time_enabled: Duration::from_nanos(52_283_049),
         time_running: Duration::from_nanos(52_292_607),
+    };
+    assert!(!skewed.is_multiplexed());
+}
+
+#[test]
+fn flags_a_shortfall_only_past_the_tolerance() {
+    let at = RawSample {
+        value: 1,
+        time_enabled: Duration::from_millis(50),
+        time_running: Duration::from_millis(50) - CLOCK_SKEW_TOLERANCE,
+    };
+    let past = RawSample {
+        time_running: at.time_running - Duration::from_nanos(1),
+        ..at
+    };
+    assert!(!at.is_multiplexed());
+    assert!(past.is_multiplexed());
+}
+
+#[property_test]
+fn never_flags_running_ahead_of_enabled(
+    #[strategy = 0u64..1 << 40] enabled: u64,
+    #[strategy = 0u64..1 << 40] ahead: u64,
+) {
+    prop_assert!(!build_sample(1, enabled, enabled + ahead).is_multiplexed());
+}
+
+/// Skew is judged per thread, so many threads each within the tolerance never flag their sum.
+#[property_test]
+fn judges_skew_per_thread_rather_than_on_the_sum(
+    #[strategy = vec((0u64..1 << 40, 0..=tolerance_nanos()), 1..64)] threads: Vec<(u64, u64)>,
+) {
+    let samples: Vec<RawSample> = threads
+        .iter()
+        .map(|&(running, shortfall)| build_sample(1, running + shortfall, running))
+        .collect();
+    prop_assert!(!SummedSample::sum_threads(&samples)?.multiplexed);
+}
+
+/// A reading from a GB10's Cortex-A725 cores under a Postgres-heavy test file.
+#[test]
+fn leaves_running_slightly_behind_enabled_unflagged() {
+    let skewed = RawSample {
+        value: 587_904_079,
+        time_enabled: Duration::from_nanos(133_321_616),
+        time_running: Duration::from_nanos(133_317_936),
     };
     assert!(!skewed.is_multiplexed());
 }
@@ -168,7 +219,10 @@ fn merges_hybrid_pmus_cleanly_only_when_core_types_cover_enabled_time(
     let efficiency = build_sample(1, enabled, off_core - shortfall);
 
     let merged = performance.merge_pmu_sample(&efficiency)?;
-    prop_assert_eq!(merged.is_multiplexed(), shortfall != 0);
+    prop_assert_eq!(
+        merged.is_multiplexed(),
+        Duration::from_nanos(shortfall) > CLOCK_SKEW_TOLERANCE
+    );
 }
 
 #[property_test]

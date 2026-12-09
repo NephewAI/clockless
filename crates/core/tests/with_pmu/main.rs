@@ -1,12 +1,15 @@
 //! Tests that need a working PMU; they fail where there isn't one.
 
+mod blocking_threads;
 mod process_counting;
 mod user_space_reads;
 mod workload_determinism;
 
 use std::hint::black_box;
 
-use clockless_core::{CounterResult, CounterTarget, InstructionCounter, SummedSample};
+use clockless_core::{
+    CLOCK_SKEW_TOLERANCE, CounterResult, CounterTarget, InstructionCounter, SummedSample,
+};
 
 /// # Run Fixed Workload
 ///
@@ -44,8 +47,12 @@ fn count_fixed_workload(
 
 /// # Assert Clean
 ///
-/// Fails if the reading was multiplexed.
+/// Fails if the reading was multiplexed, or its clocks drifted apart past the skew tolerance.
 fn assert_clean(reading: &SummedSample) {
     assert!(!reading.multiplexed, "multiplexed: {reading:?}");
-    assert_eq!(reading.time_enabled, reading.time_running);
+    let gap = reading.time_enabled.abs_diff(reading.time_running);
+    assert!(
+        gap <= CLOCK_SKEW_TOLERANCE,
+        "clocks {gap:?} apart: {reading:?}"
+    );
 }
